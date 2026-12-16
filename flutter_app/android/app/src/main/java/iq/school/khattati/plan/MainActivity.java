@@ -3,13 +3,19 @@ package iq.school.khattati.plan;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -28,11 +34,21 @@ public final class MainActivity extends FlutterActivity {
 
     private static final class PendingPdf {
         final byte[] data;
+        final File course;
         final MethodChannel.Result reply;
 
-        PendingPdf(byte[] data, MethodChannel.Result reply) {
+        PendingPdf(byte[] data, File course, MethodChannel.Result reply) {
             this.data = data;
+            this.course = course;
             this.reply = reply;
+        }
+
+        InputStream open() throws IOException {
+            return course == null ? new ByteArrayInputStream(data) : new FileInputStream(course);
+        }
+
+        long length() {
+            return course == null ? data.length : course.length();
         }
     }
 
@@ -65,31 +81,38 @@ public final class MainActivity extends FlutterActivity {
 
     private void handleDocument(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
+            case "cacheDir":
+                result.success(getCacheDir().getAbsolutePath());
+                break;
             case "encodePage":
-                if (!(call.arguments instanceof byte[])) {
-                    result.error("invalid_image", "Page image expected", null);
-                    return;
-                }
-                byte[] png = (byte[]) call.arguments;
-                FILE_WORK.execute(() -> encodePage(png, result));
+                final byte[] pixels = call.argument("rgba");
+                final int width = call.argument("width");
+                final int height = call.argument("height");
+                FILE_WORK.execute(() -> encodePage(pixels, width, height, result));
                 break;
             case "savePdf":
-                Object bytes = call.argument("bytes");
-                Object name = call.argument("name");
-                if (!(bytes instanceof byte[]) || !(name instanceof String) || pendingPdf != null) {
-                    result.error("invalid_document", "Cannot open document picker", null);
+                byte[] bytes = call.argument("bytes");
+                String path = call.argument("path");
+                String name = call.argument("name");
+                Integer pages = call.argument("pages");
+                if (pendingPdf != null || name == null ||
+                    (path == null ? bytes == null || bytes.length < 10 : pages == null || pages < 1 || bytes != null)) {
+                    result.error("invalid_document", "Invalid PDF or save already active", null);
                     return;
                 }
-                pendingPdf = new PendingPdf((byte[]) bytes, result);
-                try {
-                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/pdf")
-                        .putExtra(Intent.EXTRA_TITLE, (String) name);
-                    startActivityForResult(intent, CREATE_PDF);
-                } catch (RuntimeException error) {
-                    pendingPdf = null;
-                    result.error("save_failed", error.getMessage(), null);
+                PendingPdf request = new PendingPdf(bytes, path == null ? null : new File(path), result);
+                pendingPdf = request;
+                if (path == null) {
+                    chooseDestination(request, name);
+                } else {
+                    FILE_WORK.execute(() -> {
+                        try {
+                            verifyCourse(request.course, pages);
+                            runOnUiThread(() -> chooseDestination(request, name));
+                        } catch (RuntimeException | IOException error) {
+                            runOnUiThread(() -> failBeforeSave(request, error));
+                        }
+                    });
                 }
                 break;
             default:
@@ -97,15 +120,80 @@ public final class MainActivity extends FlutterActivity {
         }
     }
 
-    private void encodePage(byte[] png, MethodChannel.Result result) {
+    private void chooseDestination(PendingPdf request, String name) {
+        try {
+            if (isFinishing() || isDestroyed()) throw new IllegalStateException("Activity closed");
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/pdf")
+                .putExtra(Intent.EXTRA_TITLE, name);
+            startActivityForResult(intent, CREATE_PDF);
+        } catch (RuntimeException error) {
+            failBeforeSave(request, error);
+        }
+    }
+
+    private void failBeforeSave(PendingPdf request, Exception error) {
+        pendingPdf = null;
+        request.reply.error("save_failed", error.getMessage(), null);
+    }
+
+    // Reopen the finished PDF with Android's independent reader before offering
+    // it for download. The preview graphics alone must not count as lesson ink.
+    private void verifyCourse(File file, int pages) throws IOException {
+        File safe = file.getCanonicalFile();
+        File dir = safe.getParentFile();
+        if (!safe.getName().equals("course.pdf") || dir == null ||
+            !dir.getName().startsWith("khattati-") || !getCacheDir().getCanonicalFile().equals(dir.getParentFile()) ||
+            safe.length() == 0) {
+            throw new IOException("Invalid course file");
+        }
+        try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(safe, ParcelFileDescriptor.MODE_READ_ONLY);
+             PdfRenderer pdf = new PdfRenderer(fd)) {
+            if (pdf.getPageCount() != pages) throw new IOException("Unexpected page count");
+            Bitmap sample = Bitmap.createBitmap(160, 226, Bitmap.Config.ARGB_8888);
+            try {
+                for (int i : new int[] {0, pages / 2, pages - 1}) {
+                    sample.eraseColor(0xffffffff);
+                    try (PdfRenderer.Page page = pdf.openPage(i)) {
+                        page.render(sample, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    }
+                    if (!hasContent(sample)) throw new IOException("Empty rendered page");
+                }
+            } finally {
+                sample.recycle();
+            }
+        }
+    }
+
+    private boolean hasContent(Bitmap page) {
+        int ink = 0;
+        for (int y = page.getHeight() / 7; y < page.getHeight() * 6 / 7; y++) {
+            for (int x = 4; x < page.getWidth() - 4; x++) {
+                if (((page.getPixel(x, y) >> 8) & 255) < 235 && ++ink > 12) return true;
+            }
+        }
+        return false;
+    }
+
+    private void encodePage(byte[] rgba, int width, int height, MethodChannel.Result result) {
         Bitmap bitmap = null;
         try {
-            bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
-            if (bitmap == null) {
-                throw new IOException("Could not read the page");
+            if (rgba == null || width < 1 || height < 1 || rgba.length != (long) width * height * 4) {
+                throw new IOException("Invalid page dimensions");
             }
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+            // Verify the body of every raw page, excluding the header and footer.
+            int ink = 0;
+            for (int y = height / 7; y < height * 6 / 7 && ink < 30; y += 3) {
+                for (int x = width / 24; x < width * 23 / 24; x += 3) {
+                    if ((rgba[(y * width + x) * 4 + 1] & 255) < 195) ink++;
+                }
+            }
+            if (ink < 30) throw new IOException("Empty lesson");
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba));
+            ByteArrayOutputStream output = new ByteArrayOutputStream(256 * 1024);
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
                 throw new IOException("Could not encode the page");
             }
             byte[] jpeg = output.toByteArray();
@@ -113,9 +201,7 @@ public final class MainActivity extends FlutterActivity {
         } catch (RuntimeException | IOException error) {
             runOnUiThread(() -> result.error("image_failed", error.getMessage(), null));
         } finally {
-            if (bitmap != null) {
-                bitmap.recycle();
-            }
+            if (bitmap != null) bitmap.recycle();
         }
     }
 
@@ -136,16 +222,35 @@ public final class MainActivity extends FlutterActivity {
     }
 
     private void writePdf(Uri uri, PendingPdf request) {
-        try (OutputStream stream = getContentResolver().openOutputStream(uri, "w")) {
-            if (stream == null) {
-                throw new IOException("Could not open the destination");
+        try {
+            final long expected = request.length();
+            long written = 0;
+            try (InputStream source = request.open();
+                 OutputStream stream = getContentResolver().openOutputStream(uri, "w")) {
+                if (stream == null || expected == 0) throw new IOException("Invalid destination or empty source");
+                byte[] buffer = new byte[65536];
+                int n;
+                while ((n = source.read(buffer)) != -1) {
+                    stream.write(buffer, 0, n);
+                    written += n;
+                }
+                stream.flush();
             }
-            stream.write(request.data);
+            if (written != expected) throw new IOException("Incomplete PDF");
+            // A provider may expose only a write pipe. Check the actual size if it
+            // supplies a seekable descriptor, and never accept a zero-byte result.
+            long size = -1;
+            try (ParcelFileDescriptor dest = getContentResolver().openFileDescriptor(uri, "r")) {
+                if (dest != null) size = dest.getStatSize();
+            } catch (IOException | SecurityException ignored) {
+                // Write-only destinations cannot be reopened.
+            }
+            if (size >= 0 && size != expected) throw new IOException("Incorrect saved file length");
         } catch (RuntimeException | IOException error) {
             try {
                 DocumentsContract.deleteDocument(getContentResolver(), uri);
             } catch (Exception ignored) {
-                // Some storage providers do not support deleting the newly created destination.
+                // Some storage providers do not support deletion.
             }
             runOnUiThread(() -> request.reply.error("save_failed", error.getMessage(), null));
             return;

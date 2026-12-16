@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 apk="${1:?Provide the signed release APK}"
-package="${2:-iq.school.khattati.plan}"
+package="${2:-iq.school.khattati.plan.art251}"
 activity="$package/iq.school.khattati.plan.MainActivity"
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
 evidence="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/khattati-smoke"

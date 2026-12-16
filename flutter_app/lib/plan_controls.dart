@@ -2,11 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'plans.dart';
 
-const controlBlue = Color(0xff284fcb);
-const controlInk = Color(0xff132742);
-const controlMuted = Color(0xff536581);
-const controlLine = Color(0xffdbe4f2);
-
 class PlanPair extends StatelessWidget {
   const PlanPair({
     super.key,
@@ -61,13 +56,13 @@ class PlanPicker<T extends Object> extends StatelessWidget {
         style: TextStyle(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
       const SizedBox(height: 5),
       OutlinedButton(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 49),
+          minimumSize: const Size(0, 47),
           backgroundColor: Theme.of(context).colorScheme.surface,
           foregroundColor: Theme.of(context).colorScheme.onSurface,
           padding: const EdgeInsets.symmetric(horizontal: 9),
@@ -82,6 +77,7 @@ class PlanPicker<T extends Object> extends StatelessWidget {
             showDragHandle: true,
             backgroundColor: Theme.of(context).colorScheme.surface,
             builder: (_) => _ChoiceSheet<T>(
+              icon: icon,
               label: label,
               value: value,
               values: values,
@@ -99,9 +95,9 @@ class PlanPicker<T extends Object> extends StatelessWidget {
             Expanded(
               child: Text(
                 displayValue ?? values[value] ?? '',
-                maxLines: 3,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
             const SizedBox(width: 5),
@@ -114,7 +110,9 @@ class PlanPicker<T extends Object> extends StatelessWidget {
 }
 
 class _ChoiceSheet<T extends Object> extends StatefulWidget {
+  final IconData icon;
   const _ChoiceSheet({
+    required this.icon,
     required this.label,
     required this.value,
     required this.values,
@@ -137,17 +135,27 @@ class _ChoiceSheetState<T extends Object> extends State<_ChoiceSheet<T>> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     String normalize(String v) =>
-        v.replaceAll(RegExp('[أآإ]'), 'ا').replaceAll(RegExp('[ً-ْـ]'), '').replaceAll('ة', 'ه');
+        number(v).replaceAll(RegExp('[أآإ]'), 'ا').replaceAll(RegExp('[ً-ْـ]'), '').replaceAll('ة', 'ه');
     final entries = query.isEmpty ? widget.values : widget.allValues ?? widget.values;
+    final ordered = entries.keys.toList();
     final visible = entries.entries
-        .where((item) => normalize(item.value).contains(normalize(query)))
+        .where(
+          (item) => normalize(
+            '${item.value} ${widget.notes?[item.key] ?? ''} ${ordered.indexOf(item.key) + 1}',
+          ).contains(normalize(query)),
+        )
         .toList();
     final ime = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: ime),
       child: FractionallySizedBox(
-        heightFactor: widget.searchable ? .80 : .64,
+        heightFactor: widget.searchable
+            ? .85
+            : ((180.0 + widget.values.length * 70) /
+                      (MediaQuery.sizeOf(context).height - ime).clamp(1.0, double.infinity))
+                  .clamp(.42, .95),
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: Column(
@@ -155,9 +163,29 @@ class _ChoiceSheetState<T extends Object> extends State<_ChoiceSheet<T>> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                child: Text(
-                  'اختر ${widget.label}',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(widget.icon, color: colors.primary, size: 21),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'اختر ${widget.label}',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'إغلاق',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded, size: 21),
+                    ),
+                  ],
                 ),
               ),
               if (widget.searchable)
@@ -165,8 +193,9 @@ class _ChoiceSheetState<T extends Object> extends State<_ChoiceSheet<T>> {
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                   child: TextField(
                     onChanged: (value) => setState(() => query = value.trim()),
-                    decoration: const InputDecoration(
-                      labelText: 'ابحث في جميع فصول الصف',
+                    decoration: InputDecoration(
+                      fillColor: Theme.of(context).scaffoldBackgroundColor,
+                      hintText: widget.allValues != null ? 'ابحث في جميع فصول الصف' : 'ابحث عن فصل',
                       prefixIcon: Icon(Icons.search),
                     ),
                   ),
@@ -178,29 +207,46 @@ class _ChoiceSheetState<T extends Object> extends State<_ChoiceSheet<T>> {
                         padding: const EdgeInsets.fromLTRB(12, 3, 12, 18),
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: visible.length,
-                        separatorBuilder: (_, _) => const Divider(height: 5, color: controlLine),
+                        separatorBuilder: (_, _) => const SizedBox(height: 5),
                         itemBuilder: (context, index) {
                           final item = visible[index];
                           final selected = item.key == widget.value;
-                          return ListTile(
-                            selected: selected,
-                            selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-                            selectedColor: Theme.of(context).colorScheme.onPrimaryContainer,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            title: Text(
-                              item.value,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          return Material(
+                            color: selected ? colors.primaryContainer : colors.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: selected ? colors.primary : colors.outlineVariant),
                             ),
-                            subtitle: widget.notes == null
-                                ? null
-                                : Text(widget.notes![item.key] ?? '', style: const TextStyle(fontSize: 11)),
-                            leading: CircleAvatar(
-                              radius: 16,
-                              child: Text(number(index + 1), style: const TextStyle(fontSize: 12)),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              selected: selected,
+                              selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+                              selectedColor: Theme.of(context).colorScheme.onPrimaryContainer,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              title: Text(
+                                item.value,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: widget.notes == null
+                                  ? null
+                                  : Text(widget.notes![item.key] ?? '', style: const TextStyle(fontSize: 11)),
+                              leading: CircleAvatar(
+                                radius: 16,
+                                backgroundColor: selected
+                                    ? colors.primary
+                                    : Theme.of(context).scaffoldBackgroundColor,
+                                foregroundColor: selected ? colors.onPrimary : colors.onSurfaceVariant,
+                                child: Text(
+                                  number(ordered.indexOf(item.key) + 1),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              trailing: selected
+                                  ? Icon(Icons.check_circle_rounded, size: 21, color: colors.primary)
+                                  : Icon(Icons.circle_outlined, size: 19, color: colors.outlineVariant),
+                              onTap: () => Navigator.pop(context, item.key),
                             ),
-                            trailing: selected ? const Icon(Icons.check_circle_outline, size: 19) : null,
-                            onTap: () => Navigator.pop(context, item.key),
                           );
                         },
                       ),

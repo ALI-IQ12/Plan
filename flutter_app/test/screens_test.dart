@@ -61,12 +61,15 @@ void main() {
     final dates = find.byType(PlanDateCard);
     expect(dates, findsNWidgets(2));
     expect(tester.getSize(dates.first), tester.getSize(dates.last));
-    await tester.tap(find.text('جمع الأعداد الصحيحة'));
+    await tester.ensureVisible(find.text('جمع الأعداد الصحيحة').first);
+    await tester.tap(find.text('جمع الأعداد الصحيحة').first);
     await tester.pumpAndSettle();
     expect(find.text('اختر موضوع الدرس'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'جمع الأعداد');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'جمع الأعداد الصحيحة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تصدير PDF'));
     await tester.pumpAndSettle();
     final export = find.text('تحميل خطة المادة كاملة');
     await tester.ensureVisible(export);

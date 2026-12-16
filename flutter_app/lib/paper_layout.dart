@@ -9,7 +9,7 @@ import 'illustrations.dart';
 import 'plans.dart';
 
 const a4 = Size(595.28, 841.89);
-const paperFontFallback = ['KhattatiRoboto', 'KhattatiSymbols'];
+const paperFontFallback = ['NotoArabic', 'KhattatiRoboto', 'KhattatiSymbols'];
 const _ink = Color(0xff222321);
 const _rules = Color(0xffb6b9b3);
 // The two full-width ornaments share one 794 × 184 strip at 3x resolution.
@@ -718,7 +718,7 @@ TextPainter _text(String text, double size, bool bold, Color color, TextAlign al
           (match) => '\u2066\u202d${match[1]}\u202c\u2069',
         ),
     style: TextStyle(
-      fontFamily: 'NotoArabic',
+      fontFamily: 'Alexandria',
       fontFamilyFallback: paperFontFallback,
       fontSize: size,
       height: 1.32,

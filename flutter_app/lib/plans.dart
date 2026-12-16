@@ -583,8 +583,10 @@ class PlanStore {
       // A damaged preferences value falls back to the default settings.
     }
     return PlanStore(
-      DailySettings(catalog, readMap(data['daily'])),
-      AnnualSettings(readMap(data['annual'])),
+      DailySettings(catalog, data.containsKey('daily') ? readMap(data['daily']) : {'paperStyle': 'jade'}),
+      AnnualSettings(
+        data.containsKey('annual') ? readMap(data['annual']) : {'grade': 6, 'paperStyle': 'river'},
+      ),
       data['generated'] == true,
       dark: data['dark'] == true,
     );

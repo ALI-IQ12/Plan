@@ -7,6 +7,7 @@ import 'brand.dart';
 import 'daily_sheet.dart';
 import 'paper_gallery.dart';
 import 'paper_layout.dart';
+import 'paper_margins.dart';
 import 'paper_tools.dart';
 import 'plan_controls.dart';
 import 'plan_pdf.dart';
@@ -140,13 +141,14 @@ class _PlanHomeState extends State<PlanHome> {
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
-  void dailyPreview({bool samples = false}) {
+  void dailyPreview({bool samples = false, bool content = false}) {
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DailyPreview(
           sheets: DailySheet.build(daily, catalog, samples: samples),
           samples: samples,
+          content: content,
           onStyle: (value) => edit(() => daily.paper = value),
           catalog: catalog,
           onMargins: (value) => edit(() => daily.margins = value),
@@ -155,12 +157,13 @@ class _PlanHomeState extends State<PlanHome> {
     );
   }
 
-  Future<void> annualPreview(AnnualPlan report) async {
+  Future<void> annualPreview(AnnualPlan report, {bool content = false}) async {
     FocusScope.of(context).unfocus();
     final selection = await Navigator.of(context).push<Assignment>(
       MaterialPageRoute(
         builder: (_) => AnnualPreview(
           plan: report,
+          content: content,
           initialStyle: annual.paper,
           initialMargins: annual.margins,
           onMargins: (value) => edit(() => annual.margins = value),
@@ -188,15 +191,143 @@ class _PlanHomeState extends State<PlanHome> {
     return next;
   }
 
-  void openAnnual({bool sample = false}) {
+  void openAnnual({bool sample = false, bool content = false}) {
     try {
       annualPreview(
         sample ? AnnualPlan.example(annual.grade, catalog, teacher: daily.teacher) : currentAnnualPlan(),
+        content: content,
       );
     } on FormatException catch (error) {
       FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message.toString())));
     }
+  }
+
+  Future<void> margins() async {
+    final yearly = tab == 1;
+    final next = await choosePaperMargins(context, yearly ? annual.margins : daily.margins);
+    if (mounted && next != null)
+      edit(() {
+        if (yearly) {
+          annual.margins = next;
+        } else {
+          daily.margins = next;
+        }
+      });
+  }
+
+  Widget options(bool yearly) {
+    final colors = Theme.of(context).colorScheme;
+    Widget item(IconData icon, String title, VoidCallback tap) => Expanded(
+      child: InkWell(
+        onTap: tap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          height: 45,
+          child: Row(
+            children: [
+              Icon(icon, color: colors.primary, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+                ),
+              ),
+              Icon(
+                Icons.chevron_left,
+                size: 18,
+                color: colors.onSurfaceVariant,
+                textDirection: TextDirection.ltr,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Column(
+      children: [
+        Divider(color: colors.outlineVariant, height: 1),
+        Row(
+          children: [
+            item(Icons.fit_screen_outlined, 'الهوامش', margins),
+            Container(
+              width: 1,
+              height: 20,
+              color: colors.outlineVariant,
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            if (yearly)
+              item(
+                Icons.list_alt,
+                'جدول الخطة',
+                () => openAnnual(content: true, sample: annual.start == null && annual.end == null),
+              )
+            else
+              item(Icons.tune, 'خيارات الدرس', lessonOptions),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> lessonOptions() async {
+    var style = daily.style;
+    var count = daily.count;
+    final selected = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('خيارات الدرس', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 18),
+                PlanPicker<String>(
+                  label: 'نموذج الورقة',
+                  value: style?.name ?? 'mixed',
+                  icon: Icons.layers_outlined,
+                  values: {'mixed': 'نماذج متنوعة', for (final m in DailyStyle.values) m.name: m.label},
+                  onChanged: (v) =>
+                      refresh(() => style = DailyStyle.values.where((m) => m.name == v).firstOrNull),
+                ),
+                const SizedBox(height: 16),
+                PlanPicker<int>(
+                  label: 'عدد الموضوعات المتتالية',
+                  value: count,
+                  icon: Icons.description_outlined,
+                  values: const {1: 'موضوع واحد', 3: '٣ موضوعات', 6: '٦ موضوعات'},
+                  onChanged: (v) => refresh(() => count = v),
+                ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.layers_outlined),
+                  label: const Text('عرض النماذج الثلاثة'),
+                ),
+                FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تطبيق')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    if (selected) {
+      dailyPreview(samples: true);
+      return;
+    }
+    edit(() {
+      daily.style = style;
+      daily.count = count;
+    });
   }
 
   Widget paperTools() {
@@ -216,13 +347,16 @@ class _PlanHomeState extends State<PlanHome> {
           daily.margins = value;
         }
       }),
-      onPreview: yearly ? () => openAnnual() : () => dailyPreview(),
+      onPreview: yearly
+          ? () => openAnnual(sample: annual.start == null && annual.end == null)
+          : () => dailyPreview(),
       buildPdf: yearly ? annualFile : () => PlanPdf.daily(DailySheet.build(daily, catalog)),
       buildCollection: yearly
-          ? (_) => annualFile()
-          : (progress) => PlanPdf.dailyCollection(
+          ? null
+          : (filename, progress) => PlanPdf.dailyCollection(
               DailySettings(catalog, daily.toJson()),
               catalog,
+              filename,
               onProgress: progress,
             ),
     );
@@ -263,39 +397,57 @@ class _PlanHomeState extends State<PlanHome> {
     final colors = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width > 810;
     final teacher = daily.teacher.isEmpty ? 'بيانات المعلّم' : daily.teacher;
-    Widget tabs() => Row(
-      children: [
-        PlanTab(
-          identifier: 'plan_daily',
-          label: 'الخطة اليومية',
-          icon: Icons.menu_book_outlined,
-          selected: tab == 0,
-          tap: () => switchTab(0),
-        ),
-        const SizedBox(width: 8),
-        PlanTab(
-          identifier: 'plan_annual',
-          label: 'الخطة السنوية',
-          icon: Icons.calendar_month_outlined,
-          selected: tab == 1,
-          tap: () => switchTab(1),
-        ),
-      ],
+    Widget tabs() => Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        children: [
+          PlanTab(
+            identifier: 'plan_daily',
+            label: 'الخطة اليومية',
+            icon: Icons.menu_book_outlined,
+            selected: tab == 0,
+            tap: () => switchTab(0),
+          ),
+          const SizedBox(width: 8),
+          PlanTab(
+            identifier: 'plan_annual',
+            label: 'الخطة السنوية',
+            icon: Icons.calendar_month_outlined,
+            selected: tab == 1,
+            tap: () => switchTab(1),
+          ),
+        ],
+      ),
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 66,
+        bottom: wide
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(58),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: Center(
+                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: tabs()),
+                  ),
+                ),
+              ),
+        toolbarHeight: 58,
         titleSpacing: 14,
         shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
         title: Row(
           children: [
             Container(
               decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xff487cff), Color(0xff2355e9)]),
+                color: const Color(0xff087c72),
                 borderRadius: BorderRadius.circular(13),
               ),
-              padding: const EdgeInsets.all(7),
-              child: const CustomPaint(size: Size(25, 25), painter: _BrandBook()),
+              padding: const EdgeInsets.all(2),
+              child: const CustomPaint(size: Size(34, 34), painter: _BrandBook()),
             ),
             const SizedBox(width: 8),
             const Flexible(
@@ -363,8 +515,7 @@ class _PlanHomeState extends State<PlanHome> {
                     PlanBanner(annual: tab == 1, grade: tab == 1 ? annual.grade : daily.lesson.grade),
                     const SizedBox(height: 14),
                     if (tab == 0) dailyForm() else annualForm(),
-                    const SizedBox(height: 14),
-                    paperTools(),
+                    if (wide) ...[const SizedBox(height: 14), paperTools()],
                   ],
                 );
                 final preview = documentTeaser();
@@ -390,13 +541,18 @@ class _PlanHomeState extends State<PlanHome> {
           ? null
           : Material(
               color: colors.surface,
-              elevation: 1,
-              shadowColor: const Color(0x2022375a),
+              elevation: 4,
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: tabs(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: paperTools(),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -405,6 +561,8 @@ class _PlanHomeState extends State<PlanHome> {
 
   Widget documentTeaser() {
     AnnualPlan? report = annualReport;
+    final sample = tab == 1 && annual.start == null && annual.end == null;
+    if (sample) report = AnnualPlan.example(annual.grade, catalog, teacher: daily.teacher);
     if (tab == 1 && report == null) {
       try {
         report = AnnualPlan.distribute(annual, catalog, teacher: daily.teacher);
@@ -419,11 +577,23 @@ class _PlanHomeState extends State<PlanHome> {
     final pages = tab == 0
         ? [for (final s in DailySheet.build(daily, catalog)) ...PaperLayout.daily(s)]
         : PaperLayout.annual(report!, annual.paper, margins: annual.margins);
-    void open() => tab == 0 ? dailyPreview() : openAnnual();
-    return LivePaper(
+    void open() => tab == 0 ? dailyPreview() : openAnnual(sample: sample);
+    final viewer = LivePaper(
       key: ValueKey((tab, daily.lesson.id, annual.grade, daily.count)),
       papers: pages,
       open: open,
+      content: () => tab == 0 ? dailyPreview(content: true) : openAnnual(content: true, sample: sample),
+      annual: tab == 1,
+    );
+    if (!sample) return viewer;
+    return Column(
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: Text('مثال للمعاينة · حدّد بداية الدوام ونهايته لإنشاء خطتك.'),
+        ),
+        viewer,
+      ],
     );
   }
 
@@ -446,16 +616,23 @@ class _PlanHomeState extends State<PlanHome> {
       key: const ValueKey('daily'),
       title: 'تفاصيل الدرس',
       icon: Icons.menu_book_outlined,
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [step(-1), step(1)]),
+      trailing: TextButton(
+        onPressed: () => dailyPreview(content: true),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 36),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+        ),
+        child: const Text('محتوى الدرس', style: TextStyle(fontSize: 12)),
+      ),
       children: [
         PlanPair(
-          firstFlex: 42,
-          secondFlex: 58,
           first: PlanPicker<int>(
             label: 'الصف الدراسي',
             value: lesson.grade,
             icon: Icons.school_outlined,
-            displayValue: grades[lesson.grade - 1],
+            displayValue: 'الصف ${grades[lesson.grade - 1]}',
+            notes: {for (var g = 1; g <= 6; g++) g: '${number(catalog.inGrade(g).length)} موضوعًا'},
             values: {for (var g = 1; g <= 6; g++) g: gradeName(g)},
             onChanged: (grade) =>
                 edit(() => daily.lesson = catalog.defaultLesson(grade, catalog.chapters(grade).keys.first)),
@@ -463,20 +640,35 @@ class _PlanHomeState extends State<PlanHome> {
           second: PlanPicker<int>(
             label: 'الفصل',
             value: lesson.chapter,
+            searchable: true,
             values: catalog.chapters(lesson.grade),
             icon: Icons.layers_outlined,
             onChanged: (chapter) => edit(() => daily.lesson = catalog.defaultLesson(lesson.grade, chapter)),
           ),
         ),
-        PlanPicker<String>(
-          label: 'موضوع الدرس',
-          value: lesson.id,
-          searchable: true,
-          icon: Icons.book_outlined,
-          allValues: {for (final item in list) item.id: item.title},
-          notes: {for (final item in list) item.id: 'الفصل ${number(item.chapter)} · ${item.chapterName}'},
-          values: {for (final item in catalog.inChapter(lesson.grade, lesson.chapter)) item.id: item.title},
-          onChanged: (value) => edit(() => daily.lesson = catalog.byId[value]!),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: PlanPicker<String>(
+                label: 'موضوع الدرس',
+                value: lesson.id,
+                searchable: true,
+                icon: Icons.book_outlined,
+                allValues: {for (final item in list) item.id: item.title},
+                notes: {
+                  for (final item in list) item.id: 'الفصل ${number(item.chapter)} · ${item.chapterName}',
+                },
+                values: {
+                  for (final item in catalog.inChapter(lesson.grade, lesson.chapter)) item.id: item.title,
+                },
+                onChanged: (value) => edit(() => daily.lesson = catalog.byId[value]!),
+              ),
+            ),
+            const SizedBox(width: 8),
+            step(-1),
+            step(1),
+          ],
         ),
         PlanPair(
           first: PlanDateCard(
@@ -492,52 +684,13 @@ class _PlanHomeState extends State<PlanHome> {
             onChanged: (value) => edit(() => daily.secondDate = value),
           ),
         ),
-        stylePicker(
+        designRail(
           context,
           daily.paper,
           (style) => edit(() => daily.paper = style),
           daily: DailySheet.build(daily, catalog).first,
         ),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 6),
-          leading: Icon(Icons.tune, color: Theme.of(context).colorScheme.primary, size: 19),
-          title: const Text('خيارات الورقة', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          children: [
-            PlanPair(
-              first: PlanPicker<String>(
-                label: 'نموذج الورقة',
-                value: daily.style?.name ?? 'mixed',
-                icon: Icons.layers_outlined,
-                values: {
-                  'mixed': 'نماذج متنوعة',
-                  for (final model in DailyStyle.values) model.name: model.label,
-                },
-                onChanged: (value) => edit(
-                  () => daily.style = DailyStyle.values.where((model) => model.name == value).firstOrNull,
-                ),
-              ),
-              second: PlanPicker<int>(
-                label: 'عدد الأوراق',
-                value: daily.count,
-                icon: Icons.description_outlined,
-                values: {
-                  for (final n in [1, 3, 6]) n: number(n),
-                },
-                onChanged: (value) => edit(() => daily.count = value),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => dailyPreview(samples: true),
-                icon: const Icon(Icons.layers_outlined, size: 17),
-                label: const Text('عرض النماذج الثلاثة'),
-              ),
-            ),
-          ],
-        ),
+        options(false),
       ],
     );
   }
@@ -582,15 +735,17 @@ class _PlanHomeState extends State<PlanHome> {
           onChanged: (value) => edit(() => annual.end = value, resetAnnual: true),
         ),
       ),
-      stylePicker(
-        context,
-        annual.paper,
-        (value) => edit(() => annual.paper = value),
-        annual: galleryPlan(),
-        margins: annual.margins,
-      ),
+
       ExpansionTile(
-        tilePadding: EdgeInsets.zero,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
         childrenPadding: const EdgeInsets.only(bottom: 7),
         leading: Icon(Icons.tune, color: Theme.of(context).colorScheme.primary, size: 19),
         title: const Text('أيام التدريس والعطل', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
@@ -674,6 +829,14 @@ class _PlanHomeState extends State<PlanHome> {
           ),
         ],
       ),
+      designRail(
+        context,
+        annual.paper,
+        (value) => edit(() => annual.paper = value),
+        annual: galleryPlan(),
+        margins: annual.margins,
+      ),
+      options(true),
     ],
   );
 }
@@ -730,42 +893,26 @@ class _BrandBook extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / 24, size.height / 24);
-    final path = Path()
-      ..moveTo(4, 19)
-      ..lineTo(4, 5)
-      ..quadraticBezierTo(4, 3, 6, 3)
-      ..lineTo(20, 3)
-      ..lineTo(20, 21)
-      ..lineTo(6, 21)
-      ..cubicTo(3.34, 21, 3.34, 17, 6, 17)
-      ..lineTo(20, 17)
-      ..moveTo(8, 7)
-      ..lineTo(16, 7)
-      ..moveTo(8, 11)
-      ..lineTo(14, 11);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.75
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    canvas.scale(size.width / 52, size.height / 52);
+    final white = Paint()..color = Colors.white;
+    final green = Paint()..color = const Color(0xff087c72);
+    canvas.drawRRect(RRect.fromLTRBR(11, 10, 40, 42, const Radius.circular(4)), white);
+    canvas.drawRRect(RRect.fromLTRBR(14, 33, 37, 38, const Radius.circular(2.5)), green);
+    canvas.drawRRect(RRect.fromLTRBR(18, 16, 32, 19, const Radius.circular(1.5)), green);
+    canvas.drawRRect(RRect.fromLTRBR(18, 23, 28, 26, const Radius.circular(1.5)), green);
     canvas.drawPath(
       Path()
-        ..moveTo(14, 16.7)
-        ..lineTo(18, 16.7)
-        ..lineTo(18, 23)
-        ..lineTo(16, 21.5)
-        ..lineTo(14, 23)
+        ..moveTo(26, 33)
+        ..lineTo(34, 33)
+        ..lineTo(34, 46)
+        ..lineTo(30, 43)
+        ..lineTo(26, 46)
         ..close(),
-      Paint()..color = const Color(0xffffcf59),
+      Paint()..color = const Color(0xffffba56),
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _BrandBook oldDelegate) => false;
+  bool shouldRepaint(_BrandBook oldDelegate) => false;
 }

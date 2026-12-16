@@ -16,7 +16,7 @@ class PaperTools extends StatefulWidget {
     required this.margins,
     required this.onMargins,
     required this.buildPdf,
-    required this.buildCollection,
+    this.buildCollection,
     this.onPreview,
     this.caption,
   });
@@ -26,7 +26,7 @@ class PaperTools extends StatefulWidget {
   final PaperMargins margins;
   final ValueChanged<PaperMargins> onMargins;
   final Future<Uint8List> Function() buildPdf;
-  final Future<Uint8List> Function(PaperProgress progress) buildCollection;
+  final Future<bool> Function(String filename, PaperProgress progress)? buildCollection;
   final VoidCallback? onPreview;
   final String? caption;
 
@@ -35,7 +35,7 @@ class PaperTools extends StatefulWidget {
 }
 
 class _PaperToolsState extends State<PaperTools> {
-  bool busy = false;
+  bool busy = false, cancelled = false;
   double? fraction;
   String? activity;
 
@@ -45,11 +45,14 @@ class _PaperToolsState extends State<PaperTools> {
     if (busy) return;
     setState(() {
       busy = true;
+      cancelled = false;
       fraction = null;
       activity = label;
     });
     try {
       await perform();
+    } on CourseCancelled {
+      if (mounted) notice('أُلغي التصدير');
     } on FormatException catch (error) {
       if (mounted) notice(error.message.toString());
     } catch (_) {
@@ -112,19 +115,26 @@ class _PaperToolsState extends State<PaperTools> {
     );
     if (!mounted || accepted != true) return;
     await work('جارٍ تجهيز خطة المادة كاملة', () async {
-      final pdf = await build((ready, total) {
-        if (!mounted || total == 0) return;
+      if (build == null) {
+        final bytes = await widget.buildPdf();
+        if (!mounted) return;
+        try {
+          if (await PlanPdf.saveFile(bytes, filename) && mounted) notice('تم حفظ الخطة السنوية.');
+        } on MissingPluginException {
+          await Printing.sharePdf(bytes: bytes, filename: filename);
+        }
+        return;
+      }
+      final saved = await build(filename, (ready, total) {
+        if (!mounted || cancelled) throw const CourseCancelled();
         setState(() {
-          fraction = ready / total;
-          activity = 'تجهيز الصفحة ${number(ready)} من ${number(total)}';
+          fraction = ready < total ? ready / total : null;
+          activity = ready < total
+              ? 'تجهيز الصفحة ${number(ready + 1)} من ${number(total)}'
+              : 'جارٍ التحقق من صفحات الملف وحفظه';
         });
       });
-      if (!mounted) return;
-      try {
-        if (await PlanPdf.saveFile(pdf, filename) && mounted) notice('تم حفظ ملف خطة المادة.');
-      } on MissingPluginException {
-        await Printing.sharePdf(bytes: pdf, filename: filename);
-      }
+      if (mounted && saved) notice('تم حفظ ملف خطة المادة كاملة.');
     });
   }
 
@@ -139,126 +149,161 @@ class _PaperToolsState extends State<PaperTools> {
     }
   });
 
+  Future<void> actions({bool exporting = false}) async {
+    if (busy) return;
+    final selection = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final colors = Theme.of(sheet).colorScheme;
+        Widget option(int id, IconData icon, String title, [String? info]) => ListTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          contentPadding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .09),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: colors.primary),
+          ),
+          title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          subtitle: info == null ? null : Text(info, style: const TextStyle(fontSize: 12)),
+          trailing: const Icon(Icons.chevron_left_rounded),
+          onTap: () => Navigator.pop(sheet, id),
+        );
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(15, 0, 15, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  exporting ? 'تصدير PDF' : 'خيارات الورقة',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                ),
+                const SizedBox(height: 15),
+                if (exporting) ...[
+                  if (!widget.annual)
+                    option(1, Icons.description_outlined, 'حفظ الخطة المعروضة', 'مع تواريخ الحصص المحددة'),
+                  option(
+                    2,
+                    Icons.file_download_outlined,
+                    widget.annual ? 'تحميل الخطة السنوية كاملة' : 'تحميل خطة المادة كاملة',
+                    '${number(widget.topicCount)} موضوعًا في ملف PDF واحد',
+                  ),
+                ] else ...[
+                  option(3, Icons.print_outlined, 'طباعة'),
+                  option(4, Icons.share_outlined, 'مشاركة PDF'),
+                  if (widget.onPreview != null) option(5, Icons.fit_screen_outlined, 'الهوامش'),
+                  if (widget.annual) option(1, Icons.save_alt, 'حفظ الخطة المعروضة'),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    switch (selection) {
+      case 1:
+        await saveSingle();
+      case 2:
+        await exportCollection();
+      case 3:
+        await printPaper();
+      case 4:
+        await printPaper(share: true);
+      case 5:
+        await updateMargins();
+      case null:
+        return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final preview = widget.onPreview, colors = Theme.of(context).colorScheme;
-    Widget action(String text, IconData glyph, VoidCallback tap, {bool main = false}) {
-      final visual = FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(glyph, size: 19, color: main ? colors.onPrimary : colors.primary),
-            const SizedBox(width: 6),
-            Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          ],
-        ),
-      );
-      final layout = main
-          ? FilledButton(
-              key: const Key('paper-preview-or-share'),
-              onPressed: busy ? null : tap,
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-              child: visual,
-            )
-          : OutlinedButton(
-              onPressed: busy ? null : tap,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: colors.surface,
-                foregroundColor: colors.onSurface,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-              ),
-              child: visual,
-            );
-      return Expanded(
-        flex: main ? 6 : 5,
-        child: SizedBox(height: 51, child: layout),
-      );
-    }
-
+    final preview = widget.onPreview;
+    final colors = Theme.of(context).colorScheme;
+    Widget button(IconData icon, String label) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 19),
+          const SizedBox(width: 7),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        ],
+      ),
+    );
+    const insets = EdgeInsets.symmetric(horizontal: 9);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.caption != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 9),
+            padding: const EdgeInsets.only(bottom: 7),
             child: Text(widget.caption!, style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
           ),
-        Row(
-          children: [
-            action(
-              preview == null ? 'حفظ PDF' : 'معاينة',
-              preview == null ? Icons.file_download_outlined : Icons.visibility_outlined,
-              preview ?? saveSingle,
-              main: true,
-            ),
-            const SizedBox(width: 9),
-            action('طباعة', Icons.print_outlined, printPaper),
-            const SizedBox(width: 9),
-            action('الهوامش', Icons.fit_screen_outlined, updateMargins),
-          ],
-        ),
-        if (preview == null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: busy ? null : () => printPaper(share: true),
-              icon: const Icon(Icons.share_outlined, size: 17),
-              label: const Text('مشاركة PDF'),
-            ),
-          ),
-        if (preview != null) const SizedBox(height: 14),
-        Material(
-          color: colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: colors.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: busy ? null : exportCollection,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xffdbf7f0),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.file_download_outlined, color: Color(0xff087663)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.annual ? 'تحميل الخطة السنوية كاملة' : 'تحميل خطة المادة كاملة',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${number(widget.topicCount)} موضوعًا في ملف PDF واحد',
-                          style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.download_rounded, size: 21, color: colors.onSurfaceVariant),
-                ],
-              ),
-            ),
-          ),
-        ),
         if (busy) ...[
-          const SizedBox(height: 10),
-          LinearProgressIndicator(value: fraction, semanticsLabel: activity),
-          const SizedBox(height: 5),
-          Text(activity!, style: const TextStyle(fontSize: 12)),
-        ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(activity!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+              if (fraction != null)
+                TextButton(
+                  onPressed: cancelled ? null : () => setState(() => cancelled = true),
+                  child: const Text('إلغاء'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(value: fraction, borderRadius: BorderRadius.circular(8), minHeight: 6),
+        ] else
+          SizedBox(
+            height: 50,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(padding: insets),
+                    onPressed: () => actions(exporting: true),
+                    child: button(Icons.file_download_outlined, 'تصدير PDF'),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  flex: 5,
+                  child: OutlinedButton(
+                    key: const Key('paper-preview-or-share'),
+                    style: OutlinedButton.styleFrom(padding: insets),
+                    onPressed: preview ?? updateMargins,
+                    child: preview == null
+                        ? button(Icons.fit_screen_outlined, 'الهوامش')
+                        : button(Icons.visibility_outlined, 'معاينة'),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                IconButton.outlined(
+                  onPressed: actions,
+                  tooltip: 'المزيد من الخيارات',
+                  style: IconButton.styleFrom(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    side: BorderSide(color: colors.outlineVariant),
+                    minimumSize: const Size(49, 49),
+                  ),
+                  icon: const Icon(Icons.more_horiz_rounded),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

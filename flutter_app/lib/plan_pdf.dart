@@ -1,14 +1,20 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'course_writer.dart';
 import 'daily_sheet.dart';
 import 'paper_layout.dart';
 import 'plans.dart';
 
 typedef PaperProgress = void Function(int ready, int total);
+
+class CourseCancelled implements Exception {
+  const CourseCancelled();
+}
 
 class PlanPdf {
   static const documents = MethodChannel('iq.school.khattati.plan/documents');
@@ -25,37 +31,69 @@ class PlanPdf {
     PaperMargins margins = noPaperMargins,
   }) => _make('الخطة السنوية لمادة الرياضيات', PaperLayout.annual(plan, style, margins: margins));
 
-  static Future<Uint8List> dailyCollection(
+  static Future<bool> dailyCollection(
     DailySettings settings,
-    Catalog catalog, {
+    Catalog catalog,
+    String filename, {
     PaperProgress? onProgress,
-  }) => _make(
-    'الخطة اليومية لمادة الرياضيات',
-    [for (final sheet in DailySheet.build(settings, catalog, allTopics: true)) ...PaperLayout.daily(sheet)],
-    compact: true,
-    onProgress: onProgress,
-  );
+  }) async {
+    final sheets = DailySheet.build(settings, catalog, allTopics: true);
+    final pages = [for (final sheet in sheets) ...PaperLayout.daily(sheet)];
+    onProgress?.call(0, pages.length);
+    final cache = await documents.invokeMethod<String>('cacheDir');
+    if (cache == null) throw const FileSystemException('Missing cache');
+    final dir = await Directory(cache).createTemp('khattati-');
+    final file = File('${dir.path}/course.pdf');
+    try {
+      final handle = await file.open(mode: FileMode.write);
+      try {
+        final writer = CourseWriter(handle);
+        await writer.start(pages.length);
+        for (final (i, page) in pages.indexed) {
+          final image = await page.rasterize(scale: 2.25);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+            if (data == null) throw StateError('Could not render the paper');
+            final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+            final jpeg = await documents.invokeMethod<Uint8List>('encodePage', {
+              'rgba': rgba,
+              'width': image.width,
+              'height': image.height,
+            });
+            if (jpeg == null) throw StateError('No encoded artwork');
+            await writer.page(jpeg, image.width, image.height);
+          } finally {
+            image.dispose();
+          }
+          onProgress?.call(i + 1, pages.length);
+        }
+        await writer.finish();
+      } finally {
+        await handle.close();
+      }
+      return await documents.invokeMethod<bool>('savePdf', {
+            'path': file.path,
+            'pages': pages.length,
+            'name': filename,
+          }) ??
+          false;
+    } finally {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    }
+  }
 
   static Future<bool> saveFile(Uint8List bytes, String name) async =>
       await documents.invokeMethod<bool>('savePdf', {'bytes': bytes, 'name': name}) ?? false;
 
-  static Future<Uint8List> _make(
-    String title,
-    List<PlanPaper> pages, {
-    bool compact = false,
-    PaperProgress? onProgress,
-  }) async {
+  static Future<Uint8List> _make(String title, List<PlanPaper> pages) async {
     final document = pw.Document(title: title);
-    onProgress?.call(0, pages.length);
-    for (final (index, paper) in pages.indexed) {
-      // Flutter shapes Arabic and mixed-direction expressions once for screen and print.
-      final image = await paper.rasterize(scale: compact ? 2.75 : 3.5);
+    for (final paper in pages) {
+      final image = await paper.rasterize(scale: 3.5);
       late pw.MemoryImage artwork;
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         if (data == null) throw StateError('Could not encode the paper artwork');
-        final png = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-        artwork = pw.MemoryImage(compact ? await _compressedPage(png) : png);
+        artwork = pw.MemoryImage(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
       } finally {
         image.dispose();
       }
@@ -66,17 +104,7 @@ class PlanPdf {
           build: (_) => pw.Image(artwork, width: fullA4.width, height: fullA4.height, fit: pw.BoxFit.fill),
         ),
       );
-      onProgress?.call(index + 1, pages.length);
     }
     return document.save();
-  }
-
-  static Future<Uint8List> _compressedPage(Uint8List png) async {
-    try {
-      return await documents.invokeMethod<Uint8List>('encodePage', png) ?? png;
-    } on MissingPluginException {
-      // The Android host supplies bounded-memory JPEG encoding for course exports.
-      return png;
-    }
   }
 }

@@ -118,6 +118,136 @@ class _ZoomPaper extends StatelessWidget {
   );
 }
 
+Widget designRail(
+  BuildContext context,
+  PaperStyle style,
+  ValueChanged<PaperStyle> changed, {
+  DailySheet? daily,
+  AnnualPlan? annual,
+  PaperMargins? margins,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  Future<void> open() async {
+    final item = await Navigator.of(context).push<PaperStyle>(
+      MaterialPageRoute(
+        builder: (_) => _Gallery(current: style, daily: daily, annual: annual, margins: margins),
+      ),
+    );
+    if (item != null && context.mounted) changed(item);
+  }
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Divider(color: scheme.outlineVariant, height: 8),
+      InkWell(
+        onTap: open,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Icon(Icons.palette_outlined, size: 20, color: scheme.primary),
+              const SizedBox(width: 7),
+              const Expanded(
+                child: Text('تصميم الورقة', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+              Text(
+                'عرض الكل (${number(paperStyles.length)})',
+                style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              Icon(Icons.chevron_left, color: scheme.primary, size: 18, textDirection: TextDirection.ltr),
+            ],
+          ),
+        ),
+      ),
+      LayoutBuilder(
+        builder: (ctx, box) {
+          final items = <PaperStyle>{style, ...paperStyles}.take(box.maxWidth >= 430 ? 5 : 4);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final item in items) ...[
+                if (item != items.first) const SizedBox(width: 8),
+                Expanded(
+                  child: Semantics(
+                    selected: style == item,
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => changed(item),
+                      child: Column(
+                        children: [
+                          AspectRatio(
+                            aspectRatio: .91,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: style == item
+                                    ? scheme.primaryContainer
+                                    : Theme.of(context).scaffoldBackgroundColor,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: style == item ? scheme.primary : scheme.outlineVariant,
+                                  width: style == item ? 2 : 1,
+                                ),
+                              ),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Image.asset(
+                                      item.thumbnail(daily != null),
+                                      cacheWidth: 190,
+                                      fit: BoxFit.fill,
+                                      excludeFromSemantics: true,
+                                    ),
+                                  ),
+                                  if (style == item)
+                                    PositionedDirectional(
+                                      top: 0,
+                                      start: 0,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: scheme.primary,
+                                          border: Border.all(color: scheme.surface, width: 1.5),
+                                        ),
+                                        padding: const EdgeInsets.all(2),
+                                        child: Icon(Icons.check_rounded, color: scheme.onPrimary, size: 13),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              item.name,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: style == item ? FontWeight.w700 : FontWeight.w500,
+                                color: style == item ? scheme.primary : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    ],
+  );
+}
+
 Widget stylePicker(
   BuildContext context,
   PaperStyle style,
@@ -459,7 +589,15 @@ class _DesignDetailState extends State<_DesignDetail> {
 }
 
 class LivePaper extends StatefulWidget {
-  const LivePaper({super.key, required this.papers, required this.open});
+  const LivePaper({
+    super.key,
+    required this.papers,
+    required this.open,
+    required this.content,
+    required this.annual,
+  });
+  final VoidCallback content;
+  final bool annual;
   final List<PlanPaper> papers;
   final VoidCallback open;
   @override
@@ -485,6 +623,7 @@ class _LivePaperState extends State<LivePaper> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final count = widget.papers.length;
+    final narrow = MediaQuery.sizeOf(context).width <= 810;
     if (page >= count) page = count - 1;
     final item = widget.papers[page];
     Widget button(IconData icon, String label, VoidCallback? handler) => IconButton(
@@ -513,13 +652,21 @@ class _LivePaperState extends State<LivePaper> {
                 const Expanded(
                   child: Text('معاينة الورقة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 ),
-                button(Icons.add, 'تكبير', scale >= 3.5 ? null : () => zoom(scale + .25)),
-                InkWell(
-                  onTap: () => zoom(1),
-                  child: Text('${number((scale * 100).round())}٪', style: const TextStyle(fontSize: 13)),
-                ),
-                button(Icons.remove, 'تصغير', scale <= 1 ? null : () => zoom(scale - .25)),
-                button(Icons.open_in_full_rounded, 'عرض موسّع', widget.open),
+                if (narrow)
+                  TextButton.icon(
+                    onPressed: widget.open,
+                    icon: const Icon(Icons.open_in_full, size: 16),
+                    label: const Text('تكبير'),
+                  )
+                else ...[
+                  button(Icons.add, 'تكبير', scale >= 3.5 ? null : () => zoom(scale + .25)),
+                  InkWell(
+                    onTap: () => zoom(1),
+                    child: Text('${number((scale * 100).round())}٪', style: const TextStyle(fontSize: 13)),
+                  ),
+                  button(Icons.remove, 'تصغير', scale <= 1 ? null : () => zoom(scale - .25)),
+                  button(Icons.open_in_full_rounded, 'عرض موسّع', widget.open),
+                ],
               ],
             ),
           ),
@@ -538,7 +685,7 @@ class _LivePaperState extends State<LivePaper> {
                     duration: const Duration(milliseconds: 260),
                     child: KeyedSubtree(
                       key: ValueKey((item.title, item.style.id, page)),
-                      child: _Artwork(paper: item),
+                      child: RepaintBoundary(child: _Artwork(paper: item)),
                     ),
                   ),
                 ),
@@ -546,7 +693,6 @@ class _LivePaperState extends State<LivePaper> {
             ),
           ),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               button(
                 Icons.arrow_back_ios_new_rounded,
@@ -558,9 +704,14 @@ class _LivePaperState extends State<LivePaper> {
                         zoom(1);
                       },
               ),
-              Text(
-                'صفحة ${number(page + 1)} من ${number(count)}  ·  A4',
-                style: const TextStyle(fontSize: 12),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'صفحة ${number(page + 1)} من ${number(count)}  ·  A4',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
               ),
               button(
                 Icons.arrow_forward_ios_rounded,
@@ -571,6 +722,12 @@ class _LivePaperState extends State<LivePaper> {
                         page++;
                         zoom(1);
                       },
+              ),
+              const SizedBox(width: 4),
+              TextButton.icon(
+                onPressed: widget.content,
+                icon: const Icon(Icons.list_alt, size: 17),
+                label: Text(widget.annual ? 'جدول الخطة' : 'عرض النص', style: const TextStyle(fontSize: 12)),
               ),
             ],
           ),

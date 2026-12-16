@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="khattati_blue">#295BEA</color>
+    <color name="khattati_teal">#087C72</color>
     <style name="LaunchTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F1F4FA</item>
+        <item name="android:windowBackground">#F4F7F7</item>
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F1F4FA</item>
+        <item name="android:windowBackground">#F4F7F7</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

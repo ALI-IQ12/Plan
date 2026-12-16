@@ -16,21 +16,17 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     defaultConfig {
-        applicationId = "iq.school.khattati.plan"
+        applicationId = "iq.school.khattati.plan.art251"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
-    // The 2.5.0 signing key was ephemeral. Install 2.5.1 alongside it.
-    // A local distribution build can still target the original application ID.
+    // Only the release maintainer signs production installers, outside CI.
     buildTypes {
         release {
             signingConfig = null
-            if (System.getenv("KHATTATI_SIDE_BY_SIDE") == "1") {
-                applicationIdSuffix ".art251"
-            }
         }
     }
 }

@@ -24,6 +24,16 @@ void main() {
     await common.load();
     await symbols.load();
     catalog = await Catalog.load();
+    await (FontLoader('Alexandria')
+          ..addFont(rootBundle.load('assets/Alexandria-400.ttf'))
+          ..addFont(rootBundle.load('assets/Alexandria-700.ttf')))
+        .load();
+    await (FontLoader('ReadexPro')
+          ..addFont(rootBundle.load('assets/ReadexPro-400.ttf'))
+          ..addFont(rootBundle.load('assets/ReadexPro-500.ttf'))
+          ..addFont(rootBundle.load('assets/ReadexPro-600.ttf'))
+          ..addFont(rootBundle.load('assets/ReadexPro-700.ttf')))
+        .load();
   });
 
   test('all six schedules preserve curriculum order and exclude holidays', () {

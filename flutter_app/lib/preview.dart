@@ -14,11 +14,12 @@ class DailyPreview extends StatefulWidget {
     required this.catalog,
     required this.onMargins,
     this.samples = false,
+    this.content = false,
     this.onStyle,
   });
   final List<DailySheet> sheets;
   final Catalog catalog;
-  final bool samples;
+  final bool samples, content;
   final ValueChanged<PaperStyle>? onStyle;
   final ValueChanged<PaperMargins> onMargins;
 
@@ -27,7 +28,7 @@ class DailyPreview extends StatefulWidget {
 }
 
 class _DailyPreviewState extends State<DailyPreview> {
-  bool showPaper = true;
+  late bool showPaper = !widget.content;
   late PaperMargins margins = widget.sheets.first.settings.margins;
 
   @override
@@ -61,10 +62,10 @@ class _DailyPreviewState extends State<DailyPreview> {
           grade: widget.sheets.first.lesson.grade,
           topicCount: widget.catalog.inGrade(widget.sheets.first.lesson.grade).length,
           annual: false,
-          buildCollection: (progress) {
+          buildCollection: (filename, progress) {
             final settings = DailySettings(widget.catalog, widget.sheets.first.settings.toJson())
               ..margins = margins;
-            return PlanPdf.dailyCollection(settings, widget.catalog, onProgress: progress);
+            return PlanPdf.dailyCollection(settings, widget.catalog, filename, onProgress: progress);
           },
           buildPdf: () => PlanPdf.daily(widget.sheets, margins: margins),
           margins: margins,
@@ -112,12 +113,14 @@ class AnnualPreview extends StatefulWidget {
     super.key,
     required this.plan,
     required this.initialStyle,
+    this.content = false,
     required this.initialMargins,
     required this.onStyle,
     required this.onMargins,
   });
   final AnnualPlan plan;
   final PaperStyle initialStyle;
+  final bool content;
   final PaperMargins initialMargins;
   final ValueChanged<PaperStyle> onStyle;
   final ValueChanged<PaperMargins> onMargins;
@@ -129,7 +132,7 @@ class AnnualPreview extends StatefulWidget {
 class _AnnualPreviewState extends State<AnnualPreview> {
   late PaperStyle style = widget.initialStyle;
   late PaperMargins margins = widget.initialMargins;
-  bool showPaper = true;
+  late bool showPaper = !widget.content;
   AnnualPlan get plan => widget.plan;
 
   @override
@@ -161,7 +164,7 @@ class _AnnualPreviewState extends State<AnnualPreview> {
             grade: plan.grade,
             topicCount: plan.count,
             annual: true,
-            buildCollection: (_) => PlanPdf.annual(plan, style, margins: margins),
+
             buildPdf: () => PlanPdf.annual(plan, style, margins: margins),
             margins: margins,
             onMargins: (value) {

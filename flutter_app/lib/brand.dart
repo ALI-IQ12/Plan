@@ -5,16 +5,16 @@ import 'paper_layout.dart';
 final nightMode = ValueNotifier<bool>(false);
 ThemeData plannerTheme(bool dark) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xff295bea),
+    seedColor: const Color(0xff007b70),
     brightness: dark ? Brightness.dark : Brightness.light,
-    primary: Color(dark ? 0xffa4bfff : 0xff2858df),
-    onPrimary: dark ? const Color(0xff112142) : Colors.white,
-    surface: Color(dark ? 0xff182338 : 0xffffffff),
-    onSurface: Color(dark ? 0xfff7f9ff : 0xff172440),
-    primaryContainer: Color(dark ? 0xff23395d : 0xffedf3ff),
-    onPrimaryContainer: Color(dark ? 0xffb2ccff : 0xff214dc9),
-    outlineVariant: Color(dark ? 0xff40516c : 0xffdbe3f0),
-    onSurfaceVariant: Color(dark ? 0xffb2bfd5 : 0xff546780),
+    primary: Color(dark ? 0xff63d8bd : 0xff00796f),
+    onPrimary: dark ? const Color(0xff102f2e) : Colors.white,
+    surface: Color(dark ? 0xff1c2c36 : 0xffffffff),
+    onSurface: Color(dark ? 0xfff1f9f8 : 0xff192e3c),
+    primaryContainer: Color(dark ? 0xff1a443f : 0xffe5f5f0),
+    onPrimaryContainer: Color(dark ? 0xff86ddc6 : 0xff087969),
+    outlineVariant: Color(dark ? 0xff354952 : 0xffdfe7e8),
+    onSurfaceVariant: Color(dark ? 0xffb2c3ca : 0xff576b74),
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(13));
   final border = OutlineInputBorder(
@@ -23,10 +23,27 @@ ThemeData plannerTheme(bool dark) {
   );
   return ThemeData(
     useMaterial3: true,
-    fontFamily: 'NotoArabic',
+    fontFamily: 'ReadexPro',
     fontFamilyFallback: paperFontFallback,
     colorScheme: scheme,
-    scaffoldBackgroundColor: Color(dark ? 0xff0e1627 : 0xfff4f6fb),
+    bottomSheetTheme: BottomSheetThemeData(
+      showDragHandle: false,
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    ),
+    chipTheme: ChipThemeData(
+      selectedColor: scheme.primaryContainer,
+      backgroundColor: scheme.surface,
+      side: BorderSide(color: scheme.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    scaffoldBackgroundColor: Color(dark ? 0xff101d25 : 0xfff4f7f7),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surface,
@@ -40,7 +57,7 @@ ThemeData plannerTheme(bool dark) {
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        fontFamily: 'NotoArabic',
+        fontFamily: 'ReadexPro',
         fontSize: 18,
         fontWeight: FontWeight.bold,
         color: scheme.onSurface,
@@ -71,17 +88,17 @@ class PlanBanner extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(19),
         child: Container(
-          height: (w * .29).clamp(98.0, 142.0),
+          height: (w * .285).clamp(88.0, 136.0),
           decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Color(0xff659cff), Color(0xff3167ee), Color(0xff244bd8)]),
+            gradient: LinearGradient(colors: [Color(0xff149684), Color(0xff087a72), Color(0xff075657)]),
           ),
           child: Stack(
             children: [
               const Positioned.fill(child: CustomPaint(painter: _Grid())),
               Positioned(
-                top: 5,
+                top: 0,
                 bottom: 1,
-                left: -3,
+                left: 2,
                 width: w * .43,
                 child: Image.asset('assets/planner.webp', fit: BoxFit.contain),
               ),
@@ -89,7 +106,7 @@ class PlanBanner extends StatelessWidget {
                 right: w * .05,
                 top: 0,
                 bottom: 0,
-                width: w * .49,
+                width: w * .52,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 230),
                   child: Column(
@@ -113,7 +130,7 @@ class PlanBanner extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           'الرياضيات   •   ${gradeName(grade)}',
-                          style: TextStyle(color: Colors.white, fontSize: w > 440 ? 14 : 12),
+                          style: TextStyle(color: Colors.white, fontSize: w > 440 ? 14 : 11.5),
                         ),
                       ),
                     ],
@@ -137,50 +154,21 @@ class _Grid extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..color = const Color(0x20ffffff)
       ..strokeWidth = .7;
-    c.save();
-    c.rotate(-.22);
-    for (double x = 0; x < w * .46; x += 22) {
-      c.drawLine(Offset(x, 0), Offset(x, h * 2), p);
+    for (double x = 0; x < w * .6; x += 22) {
+      c.drawLine(Offset(x, 0), Offset(x, h), p);
     }
-    for (double y = 0; y < h * 2; y += 22) {
-      c.drawLine(Offset(-h * .5, y), Offset(w * .45, y), p);
+    for (double y = 0; y < h; y += 22) {
+      c.drawLine(Offset(0, y), Offset(w * .6, y), p);
     }
-    c.restore();
-    for (final r in [.42, .48, .55, .63]) {
+    for (final r in [.4, .48, .56]) {
       c.drawCircle(
-        Offset(w * 1.14, h * .82),
-        r * w,
+        Offset(w * .13, h * 1.1),
+        w * r,
         p
-          ..strokeWidth = w * .055
-          ..color = const Color(0x0affffff),
+          ..strokeWidth = w * .07
+          ..color = const Color(0x07dbffed),
       );
     }
-    c.scale(w / 360, h / 106);
-    p
-      ..strokeWidth = 2.3
-      ..strokeCap = StrokeCap.round;
-    for (final (x, y, v) in [
-      (15.0, 38.0, 0xffffd65a),
-      (113.0, 12.0, 0xffd5e4ff),
-      (129.0, 80.0, 0xff8befe2),
-    ]) {
-      c.save();
-      c.translate(x, y);
-      c.rotate(x < 30 ? -.26 : .53);
-      p.color = Color(v);
-      c.drawLine(const Offset(-4, 0), const Offset(4, 0), p);
-      c.drawLine(const Offset(0, -4), const Offset(0, 4), p);
-      c.restore();
-    }
-    c.drawPath(
-      Path()
-        ..moveTo(145, 30)
-        ..lineTo(149, 35)
-        ..lineTo(156, 24)
-        ..lineTo(162, 24),
-      p..color = const Color(0xffc5ddff),
-    );
-    c.drawCircle(const Offset(21, 85), 2.6, Paint()..color = const Color(0xff80e5e7));
   }
 
   @override
@@ -216,7 +204,7 @@ class PlanTab extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            height: 52,
+            height: 40,
             decoration: BoxDecoration(
               color: selected ? colors.primaryContainer : Colors.transparent,
               borderRadius: BorderRadius.circular(15),
@@ -224,12 +212,12 @@ class PlanTab extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: fg, size: 21),
+                Icon(icon, color: fg, size: 19),
                 const SizedBox(width: 7),
                 Flexible(
                   child: Text(
                     label,
-                    style: TextStyle(fontSize: 14, color: fg, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 13, color: fg, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],

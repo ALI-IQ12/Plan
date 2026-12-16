@@ -1,7 +1,7 @@
 name: khattati
 description: خطط تدريس الرياضيات للصفوف الابتدائية
 publish_to: none
-version: 2.5.1+8
+version: 2.6.0+9
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:
@@ -25,10 +25,28 @@ flutter:
     - assets/book_talk.json
     - assets/talk/
     - assets/daily_content.json
+    - assets/Alexandria-OFL.txt
+    - assets/ReadexPro-OFL.txt
     - assets/Noto-LICENSE.txt
     - assets/Roboto-OFL.txt
     - assets/NotoSymbols-OFL.txt
   fonts:
+    - family: Alexandria
+      fonts:
+        - asset: assets/Alexandria-400.ttf
+          weight: 400
+        - asset: assets/Alexandria-700.ttf
+          weight: 700
+    - family: ReadexPro
+      fonts:
+        - asset: assets/ReadexPro-400.ttf
+          weight: 400
+        - asset: assets/ReadexPro-500.ttf
+          weight: 500
+        - asset: assets/ReadexPro-600.ttf
+          weight: 600
+        - asset: assets/ReadexPro-700.ttf
+          weight: 700
     - family: NotoArabic
       fonts:
         - asset: assets/NotoSansArabic-Regular.ttf
