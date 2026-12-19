@@ -42,9 +42,11 @@ jobs:
           echo "e7db8276a8adc4faca5bfca1c50d51575814d62373cc43bd799dcfa071bf1627  release-transfer/public-release.zst" | sha256sum -c -
           zstd --decompress --patch-from="$input" release-transfer/public-release.zst -o "$APK"
           echo "$APK_HASH  $APK" | sha256sum -c -
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          tools=$(dirname "$tools")
-          "$tools/apksigner" verify --verbose --print-certs "$APK" > cert.txt
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1"
+          fi
+          "$tools/apksigner" verify --verbose --print-certs "$APK" | tee cert.txt
           grep -Fx "Number of signers: 1" cert.txt
           grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" cert.txt
           "$tools/zipalign" -c -P 16 4 "$APK"
