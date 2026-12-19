@@ -23,7 +23,7 @@ android {
         versionName = flutter.versionName
     }
 
-    // Only the release maintainer signs production installers, outside CI.
+    // Keep private signing material out of Gradle. Sign the checked APK separately.
     buildTypes {
         release {
             signingConfig = null

@@ -5,11 +5,17 @@ input="${1:?Provide the unsigned APK}"
 key="${2:?Provide a private keystore path outside the checkout}"
 pass="${3:?Provide the password file outside the checkout}"
 output="${4:?Provide the destination APK path}"
-tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/35.0.1"
-expected=bc02463f9e19566762aa439835a8f8076cada7f56efdf74b097c4f5a76af79ae
-[[ ! -e "$output" ]]
+tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/${KHATTATI_BUILD_TOOLS:-35.0.1}"
+expected=859a6339c787626272128011327b1c21fdd06a31c6a81698246f1f26d62121da
+root="$(cd "$(dirname "$0")/.." && pwd)"
+version="$(awk '$1 == "version:" {print $2}' "$root/pubspec.yaml")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
+identity="package: name='iq.school.khattati.plan.art251' versionCode='${version#*+}' versionName='${version%+*}'"
+[[ ! -e "$output" && ! -e "$output.sha256" ]]
 badging="$("$tools/aapt" dump badging "$input")"
-grep -F "package: name='iq.school.khattati.plan.art251' versionCode='9' versionName='2.6.0'" <<< "$badging"
+grep -F "$identity" <<< "$badging"
+actual="$(keytool -exportcert -storetype PKCS12 -keystore "$key" -alias khattati -storepass:file "$pass" | sha256sum | cut -d' ' -f1)"
+[[ "$actual" == "$expected" ]] || { echo "Unexpected signing certificate" >&2; exit 1; }
 stage="$(mktemp -d)"
 trap 'rm -f "$stage/check.apk" "$stage/check.apk.idsig"; rmdir "$stage"' EXIT
 "$tools/apksigner" sign --ks "$key" --ks-key-alias khattati --ks-pass "file:$pass" \

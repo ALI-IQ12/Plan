@@ -1,0 +1,10 @@
+# Android release material must stay outside this repository.
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.pass
+key.properties
+Khattati-Recovery*.txt
+Khattati-Private*
+KHATTATI_KEYSTORE_*

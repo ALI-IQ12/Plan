@@ -2,6 +2,11 @@ name: Khattati Flutter Android
 
 on:
   workflow_dispatch:
+    inputs:
+      sign_release:
+        description: Sign the verified APK with the permanent Khattati key (owner on main only)
+        type: boolean
+        default: false
   push:
     branches: [main, flutter-android, flutter-rtl-print]
     paths: ['flutter_app/**', '.github/workflows/flutter-android.yml']
@@ -16,8 +21,18 @@ jobs:
     name: Test Flutter and build Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Read the Android version
+        id: app
+        run: |
+          set -euo pipefail
+          release=$(awk '$1 == "version:" {print $2}' flutter_app/pubspec.yaml)
+          [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
+          echo "version=${release%+*}" >> "$GITHUB_OUTPUT"
+          echo "build=${release#*+}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -79,10 +94,10 @@ jobs:
             sleep 30
             flutter build apk --release
           fi
-          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Khattati-Flutter-2.6.0-unsigned.apk"
-          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-2.6.0-unsigned.apk" | grep -Fx 'lib/arm64-v8a/libflutter.so'
-          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-2.6.0-unsigned.apk" | grep -Fx 'lib/x86_64/libflutter.so'
-          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-2.6.0-unsigned.apk" > "$RUNNER_TEMP/entries"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk"
+          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" | grep -Fx 'lib/arm64-v8a/libflutter.so'
+          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" | grep -Fx 'lib/x86_64/libflutter.so'
+          unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" > "$RUNNER_TEMP/entries"
           grep -Fx 'assets/flutter_assets/assets/catalog.json' "$RUNNER_TEMP/entries"
           grep -Fx 'assets/flutter_assets/assets/book_talk.json' "$RUNNER_TEMP/entries"
           test "$(grep -c '^assets/flutter_assets/assets/talk/.*[.]webp$' "$RUNNER_TEMP/entries")" -eq 18
@@ -93,8 +108,8 @@ jobs:
       - name: Preserve the unsigned universal APK for offline production signing
         uses: actions/upload-artifact@v4
         with:
-          name: Khattati-Flutter-2.6.0-for-signing
-          path: ${{ runner.temp }}/Khattati-Flutter-2.6.0-unsigned.apk
+          name: Khattati-Flutter-${{ steps.app.outputs.version }}-for-signing
+          path: ${{ runner.temp }}/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk
           if-no-files-found: error
           compression-level: 0
       - name: Create an emulator-only signature for the offline smoke test
@@ -111,10 +126,10 @@ jobs:
             -storepass:file "$password"
           apk="$RUNNER_TEMP/Khattati-emulator-only.apk"
           "$signer" sign --ks "$store" --ks-key-alias khattati --ks-pass "file:$password" \
-            --out "$apk" "$RUNNER_TEMP/Khattati-Flutter-2.6.0-unsigned.apk"
+            --out "$apk" "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk"
           "$signer" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
-          grep -F "package: name='iq.school.khattati.plan.art251' versionCode='9' versionName='2.6.0'" "$RUNNER_TEMP/badging"
+          grep -F "package: name='iq.school.khattati.plan.art251' versionCode='${{ steps.app.outputs.build }}' versionName='${{ steps.app.outputs.version }}'" "$RUNNER_TEMP/badging"
       - name: Test the build on Android without network access
         run: |
           image='system-images;android-35;google_apis;x86_64'
@@ -154,3 +169,61 @@ jobs:
             ${{ runner.temp }}/khattati-smoke/*.xml
             ${{ runner.temp }}/khattati-smoke/*.png
             ${{ runner.temp }}/khattati-smoke/*.txt
+
+  sign-release:
+    name: Sign and verify Khattati APK
+    needs: flutter-android
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.sign_release &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.flutter-android.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            flutter_app/pubspec.yaml
+            flutter_app/tool/sign_release.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Khattati-Flutter-${{ env.VERSION }}-for-signing
+          path: ${{ runner.temp }}/unsigned
+      - name: Install Android build tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.1/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1"
+          fi
+      - name: Sign with the pinned release certificate
+        env:
+          KHATTATI_KEYSTORE_BASE64: ${{ secrets.KHATTATI_KEYSTORE_BASE64 }}
+          KHATTATI_KEYSTORE_PASSWORD: ${{ secrets.KHATTATI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KHATTATI_KEYSTORE_BASE64:?Missing KHATTATI_KEYSTORE_BASE64}"
+          : "${KHATTATI_KEYSTORE_PASSWORD:?Missing KHATTATI_KEYSTORE_PASSWORD}"
+          private=$(mktemp -d)
+          trap 'rm -f "$private/release.p12" "$private/store.pass"; rmdir "$private"' EXIT
+          printf %s "$KHATTATI_KEYSTORE_BASE64" | base64 -d > "$private/release.p12"
+          printf '%s\n' "$KHATTATI_KEYSTORE_PASSWORD" > "$private/store.pass"
+          unset KHATTATI_KEYSTORE_BASE64 KHATTATI_KEYSTORE_PASSWORD
+          mkdir "$RUNNER_TEMP/signed"
+          bash flutter_app/tool/sign_release.sh \
+            "$RUNNER_TEMP/unsigned/Khattati-Flutter-$VERSION-unsigned.apk" \
+            "$private/release.p12" "$private/store.pass" \
+            "$RUNNER_TEMP/signed/Khattati-Flutter-$VERSION.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Khattati-Flutter-${{ env.VERSION }}-signed
+          path: |
+            ${{ runner.temp }}/signed/*.apk
+            ${{ runner.temp }}/signed/*.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
