@@ -424,31 +424,24 @@ class _PlanHomeState extends State<PlanHome> {
     final colors = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width > 810;
     final teacher = daily.teacher.isEmpty ? 'بيانات المعلّم' : daily.teacher;
-    Widget tabs() => Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Row(
-        children: [
-          PlanTab(
-            identifier: 'plan_daily',
-            label: 'الخطة اليومية',
-            icon: Icons.menu_book_outlined,
-            selected: tab == 0,
-            tap: () => switchTab(0),
-          ),
-          const SizedBox(width: 8),
-          PlanTab(
-            identifier: 'plan_annual',
-            label: 'الخطة السنوية',
-            icon: Icons.calendar_month_outlined,
-            selected: tab == 1,
-            tap: () => switchTab(1),
-          ),
-        ],
-      ),
+    Widget tabs() => Row(
+      children: [
+        PlanTab(
+          identifier: 'plan_daily',
+          label: 'الخطة اليومية',
+          icon: Icons.menu_book_outlined,
+          selected: tab == 0,
+          tap: () => switchTab(0),
+        ),
+        const SizedBox(width: 8),
+        PlanTab(
+          identifier: 'plan_annual',
+          label: 'الخطة السنوية',
+          icon: Icons.calendar_month_outlined,
+          selected: tab == 1,
+          tap: () => switchTab(1),
+        ),
+      ],
     );
     return Scaffold(
       appBar: AppBar(

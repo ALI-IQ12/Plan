@@ -16,29 +16,34 @@ void main(List<String> args) {
   final left = daily ? w ~/ 2 : 0;
   final right = daily ? 0 : w ~/ 2;
 
-  // Look for the selected mint pill on one side, absent on the other.
-  // Require teal text/icon inside the same pill to reject a blank screen.
-  bool background(img.Pixel p) => (p.r - 228).abs() <= 4 && (p.g - 245).abs() <= 4 && (p.b - 240).abs() <= 4;
-  bool foreground(img.Pixel p) => p.r < 70 && p.g > 90 && p.g < 165 && p.b > 80;
-  int rows = 0, teal = 0;
+  // Match the active gradient, white label and gold marker on the selected side.
+  bool background(img.Pixel p) => daily
+      ? p.r < 25 && p.g >= 96 && p.g <= 136 && p.b >= 88 && p.b <= 124
+      : p.r >= 14 && p.r <= 42 && p.g >= 72 && p.g < 120 && p.b >= 115 && p.b < 174;
+  bool foreground(img.Pixel p) => p.r > 225 && p.g > 225 && p.b > 225;
+  bool marker(img.Pixel p) => p.r > 240 && p.g >= 195 && p.g <= 220 && p.b > 100 && p.b < 140;
+  int rows = 0, white = 0, gold = 0;
   for (int y = (h * .23).floor(); y > h * .05; y--) {
-    int selected = 0, opposite = 0, ink = 0;
+    int selected = 0, opposite = 0, ink = 0, accent = 0;
     for (int x = w ~/ 16; x < w * 7 ~/ 16; x += 2) {
       final pixel = screen.getPixel(left + x, y);
       if (background(pixel)) selected++;
       if (foreground(pixel)) ink++;
+      if (marker(pixel)) accent++;
       if (background(screen.getPixel(right + x, y))) opposite++;
     }
-    if (selected > w * .075 && opposite < w * .025) {
+    if (selected > w * .016 && selected + ink > w * .075 && opposite < w * .025) {
       rows++;
-      teal += ink;
-      if (rows >= w * .065 && teal >= w * .08) {
+      white += ink;
+      gold += accent;
+      if (rows >= w * .065 && white >= w * .08 && gold >= w * .025) {
         stdout.writeln('${right + w ~/ 4} ${y + rows ~/ 4}');
         return;
       }
     } else if (rows > 0) {
       rows = 0;
-      teal = 0;
+      white = 0;
+      gold = 0;
     }
   }
   exit(1);

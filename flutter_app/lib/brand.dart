@@ -191,36 +191,80 @@ class PlanTab extends StatelessWidget {
   final VoidCallback tap;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final fg = selected ? colors.primary : colors.onSurfaceVariant;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final annual = identifier == 'plan_annual';
+    final tint = annual ? Color(dark ? 0xff1e3d55 : 0xffe7f2fc) : Color(dark ? 0xff173f40 : 0xffe3f6f1);
+    final ink = annual ? Color(dark ? 0xffa3d7ff : 0xff145983) : Color(dark ? 0xff8de9d3 : 0xff056b60);
+    final foreground = selected ? Colors.white : ink;
+    final active = annual
+        ? const [Color(0xff226fa4), Color(0xff144f7b)]
+        : const [Color(0xff098174), Color(0xff05665f)];
+    final radius = BorderRadius.circular(13);
     return Expanded(
       child: Semantics(
         identifier: identifier,
         selected: selected,
         button: true,
-        child: InkWell(
-          onTap: tap,
-          borderRadius: BorderRadius.circular(15),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            height: 40,
-            decoration: BoxDecoration(
-              color: selected ? colors.primaryContainer : Colors.transparent,
-              borderRadius: BorderRadius.circular(15),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          height: 48,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: selected ? active : [tint, tint],
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: fg, size: 19),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: TextStyle(fontSize: 13, color: fg, fontWeight: FontWeight.w600),
+            borderRadius: radius,
+            boxShadow: selected
+                ? const [BoxShadow(color: Color(0x26102f40), blurRadius: 6, offset: Offset(0, 2))]
+                : const [],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: tap,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, color: foreground, size: 20),
+                          const SizedBox(width: 7),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: foreground,
+                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  if (selected)
+                    Positioned(
+                      bottom: 4,
+                      child: Container(
+                        key: const Key('selected-plan-marker'),
+                        width: 28,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: const Color(0xffffd078),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
