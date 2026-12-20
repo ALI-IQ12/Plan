@@ -151,7 +151,28 @@ function error(s){const el=$('.inside');el.querySelector('.err')?.remove();el.in
 function confirmed(title,explain,yes,call){
   popup(title,`<p>${explain}</p>`,submit(yes,'','danger'),()=>{close();call()});
 }
-const logo=`<svg viewBox="0 0 44 44" class="logo" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#087c72"/><path fill="white" d="M10 13a5 5 0 015-5h16q3 0 3 3v21q0 3-3 3H15q-5 0-5-5Z"/><path d="M16 15h12m-12 5h7m-7 9h13" stroke="#087c72" stroke-width="3" stroke-linecap="round"/><path d="M23 27h6v11l-3-2-3 2Z" fill="#ffb743"/></svg>`;
+const logo=`<svg viewBox="0 0 44 44" class="logo" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#fff"/><path fill="#08786c" d="M10 13a5 5 0 015-5h16q3 0 3 3v21q0 3-3 3H15q-5 0-5-5Z"/><path d="M16 15h12m-12 5h7m-7 9h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M23 27h6v11l-3-2-3 2Z" fill="#ffb743"/></svg>`;
+const planTabs=[
+  ['day','الخطة اليومية',
+    'M12 6C9.5 4.5 6 4 2 5v14c4-1 7.5-.5 10 1 2.5-1.5 6-2 10-1V5c-4-1-7.5-.5-10 1Zm0 0v14M5.5 9l3 .4m-3 3 3 .4',
+    'M15.5 4.9v8l2-1.6 2 1.6V4.6Z'],
+  ['annual','الخطة السنوية',
+    'M6 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 7h4m-4 5h4m-4 5h4m7-9h4m-4 4h4m-4 4h4',
+    'M9 7h2v2H9Zm0 4h2v2H9Zm0 4h2v2H9Z'],
+  ['calendar','التقويم العراقي',
+    'M5 5h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 21H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 5ZM7 2v5m10-5v5M3 10h18',
+    'm8 15 1.5-1.5 2 2 3.5-3.5 1.5 1.5-5 5Z']
+];
+function planNavigation(){
+  const tabs=planTabs.map(([id,label,shape,detail])=>{
+    const icon=`<svg class="tabIcon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="${shape}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="${detail}" fill="var(--detail)"/>
+    </svg>`;
+    return btn('nav:'+id,'',icon+'<span>'+label+'</span>','','',page===id?'aria-current="page"':'');
+  });
+  return `<nav aria-label="الخطط والتقويم">${tabs.join('')}</nav>`;
+}
 function pdfControls(){
   const verb=host?'حفظ':'تحميل';
   return `<div class="pdfControls">
@@ -160,13 +181,15 @@ function pdfControls(){
   </div>`;
 }
 function render(top=false){
+  const focused=$('#head button:focus-visible')?.dataset.a;
   document.body.classList.toggle('dark',db.dark);
   $('#head').innerHTML=`<div class="frame navbar">
     <div class="brand">${host?ib('exit','right','العودة إلى خطتي'):''}${logo}خطتي</div>
-    <nav aria-label="الخطط والتقويم">${[['day','book','الخطة اليومية'],['annual','year','الخطة السنوية'],['calendar','cal','التقويم العراقي']].map(([p,i,t])=>btn('nav:'+p,i,t,'','',page===p?'aria-current="page"':'')).join('')}</nav>
-    <div class="actions">${ib('theme',db.dark?'sun':'moon',db.dark?'الوضع الفاتح':'الوضع الداكن','','outline')}${btn('profile','person',`<span>${esc(db.teacher||'بيانات المعلّم')}</span>${ic('down',15)}`,'outline')}</div>
+    ${planNavigation()}
+    <div class="actions">${ib('theme',db.dark?'sun':'moon',db.dark?'الوضع الفاتح':'الوضع الداكن')}${btn('profile','person',`<span>${esc(db.teacher||'بيانات المعلّم')}</span>${ic('down',15)}`,'outline')}</div>
   </div>`;
   $('#view').innerHTML=`<div class="frame">${pdfControls()}${!canSave?hint('التخزين معطّل في هذا المتصفح. ستبقى التعديلات حتى إغلاق المعاينة فقط.') :''}${page==='day'?daily():page==='annual'?annual():calendarPage()}</div>`;
+  if(focused)$(`#head [data-a="${focused}"]`)?.focus({preventScroll:true});
   placeTimes();
   if(top)window.scrollTo(0,0);
 }
