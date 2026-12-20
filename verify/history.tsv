@@ -1,0 +1,29 @@
+ts	id	event	commit	hash	note	result
+2026-12-20T22:49:49Z	topic-index	add	009e35c	501a1f7052cf229b	The cached grade index retains every lesson and its number in source order.	unchecked
+2026-12-20T22:49:49Z	topic-index	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:49:58Z	week-transition	add	009e35c	501a1f7052cf229b	Forward and back navigation restore the assigned week including partial weeks.	unchecked
+2026-12-20T22:49:58Z	known-pages	add	009e35c	501a1f7052cf229b	A numeric query only matches explicitly documented pages.	unchecked
+2026-12-20T22:49:59Z	arabic-digits	add	009e35c	501a1f7052cf229b	Arabic and Western page numbers give the same topics in the current grade.	unchecked
+2026-12-20T22:49:59Z	session-identity	add	009e35c	501a1f7052cf229b	Weekly navigation preserves session identity and never reschedules taught lessons.	unchecked
+2026-12-20T22:49:59Z	week-traversal	add	009e35c	501a1f7052cf229b	Given a valid school calendar, forward navigation reaches every assigned session and ends in at most 54 weeks.	unchecked
+2026-12-20T22:49:59Z	topic-index	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:49:59Z	week-transition	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:49:59Z	known-pages	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:50:00Z	arabic-digits	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:50:00Z	session-identity	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:50:00Z	week-traversal	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:50:01Z	topic-index	mutate	009e35c	501a1f7052cf229b	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/topic-index.txt	killed 4 of 4
+2026-12-20T22:50:02Z	week-transition	mutate	009e35c	501a1f7052cf229b	killed 2, survived 2, invalid 0. 4 planted of 10 possible, seed 1. Report in verify/mutation/week-transition.txt	killed 2 of 4
+2026-12-20T22:50:03Z	known-pages	mutate	009e35c	501a1f7052cf229b	killed 4, survived 0, invalid 0. 4 planted of 11 possible, seed 1. Report in verify/mutation/known-pages.txt	killed 4 of 4
+2026-12-20T22:50:03Z	arabic-digits	mutate	009e35c	501a1f7052cf229b	killed 4, survived 0, invalid 0. 4 planted of 19 possible, seed 1. Report in verify/mutation/arabic-digits.txt	killed 4 of 4
+2026-12-20T22:50:05Z	session-identity	mutate	009e35c	501a1f7052cf229b	killed 1, survived 3, invalid 0. 4 planted of 15 possible, seed 1. Report in verify/mutation/session-identity.txt	killed 1 of 4
+2026-12-20T22:50:06Z	week-traversal	mutate	009e35c	501a1f7052cf229b	killed 1, survived 3, invalid 0. 4 planted of 8 possible, seed 1. Report in verify/mutation/week-traversal.txt	killed 1 of 4
+2026-12-20T22:51:13Z	topic-index	run	009e35c	501a1f7052cf229b	exit 0, 0.4 s	holds
+2026-12-20T22:51:13Z	week-transition	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:51:13Z	known-pages	run	009e35c	501a1f7052cf229b	exit 0, 0.3 s	holds
+2026-12-20T22:51:13Z	arabic-digits	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:51:14Z	session-identity	run	009e35c	501a1f7052cf229b	exit 0, 0.3 s	holds
+2026-12-20T22:51:14Z	week-traversal	run	009e35c	501a1f7052cf229b	exit 0, 0.2 s	holds
+2026-12-20T22:51:16Z	week-transition	mutate	009e35c	501a1f7052cf229b	killed 6, survived 4, invalid 0. 10 planted. Report in verify/mutation/week-transition.txt	killed 6 of 10
+2026-12-20T22:51:20Z	session-identity	mutate	009e35c	501a1f7052cf229b	killed 10, survived 5, invalid 0. 15 planted. Report in verify/mutation/session-identity.txt	killed 10 of 15
+2026-12-20T22:51:21Z	week-traversal	mutate	009e35c	501a1f7052cf229b	killed 6, survived 2, invalid 0. 8 planted. Report in verify/mutation/week-traversal.txt	killed 6 of 8

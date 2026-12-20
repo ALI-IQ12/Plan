@@ -3,6 +3,7 @@
 const $=s=>document.querySelector(s);
 const paths={
  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+ bookmark:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z',
  book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
  cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1',
  year:'M4 3h16a1 1 0 011 1v16a1 1 0 01-1 1H4a1 1 0 01-1-1V4a1 1 0 011-1ZM3 9h18M9 9v12m6-12v12M3 15h18',
@@ -49,9 +50,9 @@ const options=(items,current)=>pick(Object.fromEntries(items.map(v=>[v,v])),curr
 const hint=(s,icon='warn')=>`<div class="hint">${ic(icon,18)}<span>${s}</span></div>`;
 const stitle=(title,icon,extra='')=>`<div class="between"><h2>${ic(icon,22)}${title}</h2>${extra}</div>`;
 const gradeTitle=g=>'الصف '+grades[g]+' الابتدائي';
-const refTitle=l=>(l.kind==='درس'?'الدرس '+ar(l.lesson):l.kind)+(l.book?' · ص '+ar(l.book)+(l.id==='6.1.3'?' – ١٦':''):'');
-const normal=s=>s.replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').trim();
+const refTitle=l=>(l.kind==='درس'?'الدرس '+ar(l.lesson):l.kind)+(l.book?' · ص '+ar(l.book)+(lastPage(l)!==l.book?' – '+ar(lastPage(l)):''):'');
 const storeKey='khattati.linked.v2';
+let topicIndex,bookmarksOnly=false;
 let catalog,content,figures,host,art,db,plan,lessons,lesson,table,rows,first,second;
 let page='day',tab=1,manage=false,month,selected,filter='all',search='',chapter='',calendarFilter='month',pending=null,dialogAction=null,canSave=true,toastId;
 const modal=$('#sheet');
@@ -66,6 +67,7 @@ const countDone=l=>[1,2].filter(i=>plan.done[l.id+'-'+i]).length;
 const rowFor=(l,i)=>table.byKey[l.id+'-'+i];
 const showToast=s=>{const t=$('#toast');t.textContent=s;t.className='show';clearTimeout(toastId);toastId=setTimeout(()=>t.className='',3200)};
 function save(s=''){
+  plan.session=tab;
   try{localStorage.setItem(storeKey,JSON.stringify(db));canSave=true}
   catch{canSave=false;s='التخزين المحلي غير متاح. التعديلات باقية حتى إغلاق الملف.'}
   if(s)showToast(s);
@@ -82,8 +84,12 @@ function initPlan(g) {
   return p;
 }
 function refresh(reset=false){
-  lessons=catalog.filter(l=>l.grade===grade());
+  if(lessons?.[0]?.grade!==grade()){
+    lessons=catalog.filter(l=>l.grade===grade());
+    topicIndex=indexTopics(lessons);
+  }
   plan=db.plans[grade()]??=initPlan(grade());
+  plan.bookmarks??=[];
   lesson=lessons.find(l=>l.id===plan.lesson)||lessons[0];
   table=schedule(lessons,config(),plan.done);
   first=rowFor(lesson,1);second=rowFor(lesson,2);
@@ -118,10 +124,11 @@ async function boot(){
   db.dailyPaper??=host?.dailyPaper||'jade';
   db.annualPaper??=host?.annual?.paperStyle||'river';
   const firstOpen=!db.plans[grade()];
+  tab=db.plans[grade()]?.session??1;
   refresh(true);
   if(host){
     if(host.lesson&&lessons.some(l=>l.id===host.lesson)){
-      if(firstOpen||plan.hostLesson!==host.lesson)plan.lesson=host.lesson;
+      if(firstOpen||plan.hostLesson!==host.lesson){plan.lesson=host.lesson;tab=1}
       plan.hostLesson=host.lesson;
     }
     if(firstOpen&&incoming())plan.config=incoming();
@@ -184,21 +191,65 @@ const progress=()=>{
   return `<div class="progress"><div class="between"><strong>إنجاز المنهج</strong><b>${ar(pct)}٪</b></div><div class="track"><i style="width:${pct}%"></i></div>
   <div class="between"><small>${ar(done)} من ${ar(table.rows.length)} حصة</small>${btn('nav:annual','','الخطة السنوية '+ic('left',15),'link')}</div></div>`;
 };
+const bookmarkTitle=l=>(plan.bookmarks.includes(l.id)?'إزالة من المحفوظات':'حفظ الدرس')+' · '+l.title;
+function bookmarkButton(l,hero=false){
+  const marked=plan.bookmarks.includes(l.id);
+  const title=bookmarkTitle(l);
+  return ib('bookmark:'+l.id,'bookmark',title,`aria-pressed="${marked}"`,'bookmark'+(hero?' glass':''));
+}
 function hero(){
   const idx=lessons.indexOf(lesson);
-  return `<section class="hero">
+  return `<div class="lessonCover"><section class="hero">
     <img src="${art}" alt=""><div class="heroText">
     ${btn('pick','cap',`الرياضيات <i>•</i> الصف ${grades[grade()]}<span class="primarySchool">الابتدائي</span> ${ic('down',15)}`,'grade')}
     <h1>${esc(lesson.title)}</h1>
-    <div class="details">${esc(lesson.chapterName)} <i>•</i> ${refTitle(lesson)}</div>
-    <div class="actions">${btn('pick','book','تغيير الدرس '+ic('down',15),'glass')}${ib('step:-1','right','الموضوع السابق',idx===0?'disabled':'','glass')}${ib('step:1','left','الموضوع التالي',idx===lessons.length-1?'disabled':'','glass')}</div>
-    </div></section>`;
+    <div class="details">${esc(lesson.chapterName)} <i>•</i> <span>${refTitle(lesson)}</span></div>
+    <div class="actions">${btn('pick','search','تغيير الدرس','findLesson')}${bookmarkButton(lesson,true)}
+    ${ib('step:-1','right','الموضوع السابق',idx===0?'disabled':'','glass')}${ib('step:1','left','الموضوع التالي',idx===lessons.length-1?'disabled':'','glass')}</div>
+    </div></section>${focusBar()}</div>`;
+}
+function focusBar(){
+  const ref=currentDay(),r=focusSession(table,ref);
+  const label=r?.day===ref?(db.ref?'حصة المتابعة':'حصة اليوم'):r?.day>ref?'الحصة القادمة':'حصة متأخرة';
+  const info=r
+    ? btn('lesson:'+r.l.id+':'+r.i,'',`<span class="dateLeaf"><b>${ar(+r.day.slice(-2))}</b>${months[+r.day.slice(5,7)-1]}</span>
+      <span><small>${label} · ${sessionTitle(r.i)}</small><strong>${esc(r.l.title)}</strong></span>`,'jumpLesson')
+    : btn('nav:annual',table.missing?'warn':'check',table.missing?'راجع الحصص غير المجدولة':'اكتمل تدريس المنهج','jumpLesson');
+  return `<div class="focusBar">${info}${btn('week:'+(r?.day||ref),'cal','أسبوعي','weekOpen')}</div>`;
+}
+function showWeek(anchor){
+  const w=teachingWeek(table,config(),anchor),ref=currentDay();
+  const start=w.days[0].day,end=w.days.at(-1).day;
+  const chosen=(tab===2?second:first).day;
+  const total=w.days.filter(d=>d.row).length;
+  const complete=w.days.filter(d=>d.row?.taught).length;
+  const entries=w.days.map(({day,row,events,spare})=>{
+    const label=row?row.l.title:events.map(e=>e.name).join('، ')||
+      (spare?'يوم احتياط':config().days.includes(wd(day))?'لا توجد حصة':'خارج أيام التدريس');
+    const hint=row?sessionTitle(row.i):'عرض في التقويم';
+    const tag=day===ref?(db.ref?'المتابعة':'اليوم'):day===chosen?'المحددة':'';
+    const stamp=row?.taught?ic('check',20):events.length?ic('cal',18):ic('left',18);
+    return btn(row?'lesson:'+row.l.id+':'+row.i:'date:'+day,'',
+      `<span class="weekDay">${weekdays[wd(day)]}<b>${ar(+day.slice(-2))}</b></span>
+      <span class="weekText"><strong>${esc(label)}</strong><small>${hint}${row?.taught?' · '+statusText(row):row&&isLate(row)?' · متأخرة':''}</small></span>
+      ${tag?`<span class="chip green">${tag}</span>`:''}${stamp}`,
+      'weekRow'+(tag?' inFocus':'')+(row?.taught?' taught':'')+(!row?' noClass':''));
+  }).join('');
+  popup('أسبوعي',`<div class="weekNav">
+    ${ib('week:'+w.previous,'right','الأسبوع السابق',w.previous?'':'disabled','outline')}
+    <strong aria-live="polite">${fmt(start)} – ${fmt(end,true)}</strong>
+    ${ib('week:'+w.next,'left','الأسبوع التالي',w.next?'':'disabled','outline')}</div>
+    <div class="weekSummary"><span>الحصص المنجزة</span><b>${ar(complete)} من ${ar(total)}</b>
+    <div class="track"><i style="width:${total?100*complete/total:0}%"></i></div></div>
+    <div class="weekRows">${entries}</div>`,
+    btn('week:'+ref,'clock',db.ref?'أسبوع المتابعة':'هذا الأسبوع','outline')+
+    (chosen?btn('week:'+chosen,'book','أسبوع الدرس','outline'):''));
 }
 function timetable(){
   return `<section class="card times">${stitle('مواعيد الدرس','cal',btn('nav:annual','link','مرتبط بالسنوية','chip green'))}
   ${btn('settings','clock','بداية الدوام <b>'+full(config().start)+'</b>'+ic('pen',16),'startDate')}
   <div class="sessionList">${[first,second].map(r=>`<div class="session ${tab===r.i?'on':''}">
-    <button class="time" data-a="session:${r.i}"><span class="num ${r.taught?'completed':''}">${r.taught?ic('tick',18):ar(r.i)}</span><span><b>${sessionTitle(r.i)}</b><small>${r.day?weekdays[wd(r.day)]+'، '+fmt(r.day):'غير مجدولة'}</small></span></button>
+    <button class="time" aria-pressed="${tab===r.i}" data-a="session:${r.i}"><span class="num ${r.taught?'completed':''}">${r.taught?ic('tick',18):ar(r.i)}</span><span><b>${sessionTitle(r.i)}</b><small>${r.day?weekdays[wd(r.day)]+'، '+fmt(r.day):'غير مجدولة'}</small></span></button>
     ${ib('when:'+r.key,'more','خيارات '+sessionTitle(r.i))}
   </div>`).join('')}</div>
   ${progress()}</section>`;
@@ -231,7 +282,7 @@ function daily(){
   return `<div class="columns daily"><div class="mainCol">${hero()}<div class="slot"></div>${designRail(false)}
     <section class="card editor">
     ${stitle('محرّر الخطة اليومية','edit',btn('preview','eye','معاينة الورقة','primary'))}
-    <div class="tabs between"><div>${[1,2,0].map(t=>btn('session:'+t,'',t?sessionTitle(t):'الكل',tab===t?'selected':'')).join('')}</div>
+    <div class="tabs between"><div>${[1,2,0].map(t=>btn('session:'+t,'',t?sessionTitle(t):'الكل',tab===t?'selected':'','',`aria-pressed="${tab===t}"`)).join('')}</div>
     ${btn('manage',manage?'tick':'tune',manage?'تمّ':'ترتيب الفقرات',manage?'link':'subtle')}</div>
     ${manage?`<div class="guide">استخدم السهمين لتغيير ترتيب الفقرات، والعين لإظهارها أو إخفائها. يمكنك نقل الفقرة إلى الحصة الأخرى عند تعديلها.</div>`:''}
     ${!tab?'':`<div class="lessonStatus">${btn('when:'+r.key,'clock',r.day?full(r.day):'غير مجدولة','link')} ${isLate(r)||plan.demoKeys?.includes(r.key)?stateChip(r):''} ${btn('done:'+r.key,r.taught?'check':'tick',r.taught?'تمّ التدريس':'تسجيل الإنجاز',r.taught?'link':'smallBtn','',''+(!r.day?'disabled':''))}</div>`}
@@ -267,29 +318,69 @@ function lateBox(){
   if(!late.length)return '';
   return `<section class="card warnCard">${stitle('حصص متأخرة','clock',`<b>${ar(late.length)}</b>`)}<p>تجاوزت هذه الحصص تاريخ المتابعة دون تسجيل تدريسها.</p>${btn('catchup','cal','اقتراح تعويض المتأخر','outline')}</section>`;
 }
-function lessonItem(l,simple=false){
-  const a=rowFor(l,1),b=rowFor(l,2),n=countDone(l);
-  return `<div class="lessonItem ${l.id===lesson.id?'current':''}"><button data-a="lesson:${l.id}" class="rowTitle">
-  <span class="num ${n===2?'completed':''}">${n===2?ic('tick',18):ar(lessons.indexOf(l)+1)}</span>
-  <div><b>${esc(l.title)}</b><small>${esc(l.chapterName)} · ${refTitle(l)}</small></div>${ic('left',18)}</button>
-  ${simple?'':`<div class="dates">${[a,b].map(r=>`<button data-a="when:${r.key}">${ic('cal',16)}<b>${ar(r.i)}</b> ${fmt(r.day)} ${stateChip(r)}</button>`).join('')}</div>`}</div>`;
+function lessonItem({l,number},simple){
+  const n=countDone(l);
+  return `<div class="lessonItem ${l.id===lesson.id?'current':''}"><div class="resultHead"><button type="button" data-a="lesson:${l.id}" class="rowTitle">
+  <span class="num ${n===2?'completed':''}">${n===2?ic('tick',18):ar(number)}</span>
+  <span><b>${esc(l.title)}</b><small>${esc(l.chapterName)} · ${refTitle(l)}</small></span></button>${bookmarkButton(l)}</div>
+  ${simple?'':`<div class="dates">${[1,2].map(i=>rowFor(l,i)).map(r=>`<button data-a="when:${r.key}">${ic('cal',16)}<b>${ar(r.i)}</b> ${fmt(r.day)} ${stateChip(r)}</button>`).join('')}</div>`}</div>`;
 }
 function matches(){
-  return lessons.filter(l=>{
-    const n=countDone(l);
-    return (!chapter||l.chapter===+chapter)&&normal(l.title+' '+l.chapterName).includes(normal(search))&&(filter==='all'||filter==='done'&&n===2||filter==='pending'&&n<2||filter==='late'&&[1,2].some(i=>isLate(rowFor(l,i)))||filter==='edited'&&plan.edits[l.id]);
+  return findTopics(topicIndex,search).filter(({l})=>{
+    if(chapter&&l.chapter!==+chapter||bookmarksOnly&&!plan.bookmarks.includes(l.id))return false;
+    if(filter==='done')return countDone(l)===2;
+    if(filter==='pending')return countDone(l)<2;
+    if(filter==='late')return [1,2].some(i=>isLate(rowFor(l,i)));
+    if(filter==='edited')return !!plan.edits[l.id];
+    return true;
   });
 }
+function clearSearch(){
+  chapter='';filter='all';search='';bookmarksOnly=false;
+}
 function results(simple){
-  const list=matches();
-  return list.map(l=>lessonItem(l,simple)).join('')||`<div class="empty">لا توجد موضوعات مطابقة.</div>`;
+  const list=matches(),emptySaved=bookmarksOnly&&!plan.bookmarks.length;
+  const empty=emptySaved?'اضغط علامة الحفظ بجانب أي درس ليظهر هنا.':'جرّب كلمة من العنوان أو رقم صفحة الكتاب المسجّل.';
+  const reset=search||chapter||filter!=='all'||bookmarksOnly;
+  return `<div class="searchSummary"><small role="status" aria-atomic="true">النتائج · ${ar(list.length)} من ${ar(lessons.length)}</small>
+    ${reset?btn('clearSearch','x','مسح التصفية','link'):''}</div>`+
+    (list.map(t=>lessonItem(t,simple)).join('')||`<div class="noTopics">${ic(emptySaved?'bookmark':'search',30)}
+    <strong>${emptySaved?'لا توجد دروس محفوظة لهذا الصف':'لا توجد موضوعات مطابقة'}</strong><small>${empty}</small></div>`);
+}
+function savedText(){
+  return ic('bookmark',17)+'المحفوظة ('+ar(plan.bookmarks.length)+')';
 }
 function lookup(simple=false){
   const chapters=Object.fromEntries(lessons.map(l=>[l.chapter,l.chapterName]));
-  return `<div class="fields search"><label>${ic('search',17)}<input aria-label="البحث في الموضوعات" type="search" id="query" placeholder="ابحث عن درس…" value="${esc(search)}"></label>
+  return `<div class="fields search"><label>${ic('search',18)}<input aria-label="البحث في الموضوعات" type="search" id="query" placeholder="اسم الدرس أو رقم الصفحة…" value="${esc(search)}"></label>
     <select id="chapter" aria-label="الفصل"><option value="">جميع الفصول</option>${pick(chapters,chapter)}</select>
     ${simple?'':`<select id="filter" aria-label="حالة الدرس">${pick({all:'كل الحالات',pending:'غير مكتملة',done:'مكتملة',late:'متأخرة',edited:'معدّلة'},filter)}</select>`}
+    ${btn('onlySaved','',savedText(),'outline onlySaved','',`aria-pressed="${bookmarksOnly}"`)}
   </div><div id="results" data-simple="${simple}">${results(simple)}</div>`;
+}
+const searchRoot=()=>modal.open?modal:$('#view');
+function updateResults(){
+  const root=searchRoot(),out=root.querySelector('#results');
+  const saved=root.querySelector('.onlySaved');
+  saved.innerHTML=savedText();
+  saved.setAttribute('aria-pressed',String(bookmarksOnly));
+  out.innerHTML=results(out.dataset.simple==='true');
+}
+function toggleBookmark(id){
+  const marked=plan.bookmarks.includes(id);
+  if(marked)plan.bookmarks=plan.bookmarks.filter(key=>key!==id);
+  else plan.bookmarks.push(id);
+  save();
+  const title=bookmarkTitle(lessons.find(l=>l.id===id));
+  document.querySelectorAll(`[data-a="bookmark:${id}"]`).forEach(el=>{
+    el.setAttribute('aria-pressed',String(!marked));
+    el.title=title;
+    el.setAttribute('aria-label',title);
+  });
+  const saved=searchRoot().querySelector('.onlySaved');
+  if(!saved)return;
+  if(bookmarksOnly){updateResults();saved.focus({preventScroll:true})}
+  else saved.innerHTML=savedText();
 }
 function info(){
   return `<section class="card info">${stitle('إعدادات الدوام','tune',ib('settings','pen','تعديل أيام الدوام'))}
@@ -362,8 +453,9 @@ function calendarPage(){
   <div class="stack">${eventsList()}${info()}</div></div>`;
 }
 function dialogPick(){
-  chapter='';filter='all';search='';
+  clearSearch();
   popup('اختر موضوع الدرس',`<label>الصف الدراسي<select id="pickGrade">${pick(Object.fromEntries(grades.slice(1).map((v,i)=>[i+1,gradeTitle(i+1)])),grade())}</select></label>${lookup(true)}`);
+  modal.classList.add('topicPicker');
 }
 const inp=(n,v,t='text',max=80,extra='')=>`<input type="${t}" name="${n}" value="${esc(v)}" maxlength="${max}" ${extra}>`;
 const field=(label,name,value,extra='')=>`<label>${label}${inp(name,value,'text',80,extra)}</label>`;
@@ -554,12 +646,13 @@ function propose(next,label,back,extra={}){
   const excluded=new Set(after.days);
   const removed=table.days.filter(s=>!excluded.has(s));
   const direct=removed.filter(s=>table.byDay[s]).length;
-  const restored=after.days.filter(s=>!table.days.includes(s)).length;
+  const previousDays=new Set(table.days);
+  const restored=after.days.filter(s=>!previousDays.has(s)).length;
   const reasons=after.errors;
   const overlap=e&&activeEvents(config()).some(x=>x.id!==e.id&&x.end>=e.start&&x.start<=e.end);
   const note=e?.province&&e.province!==next.province?'هذه العطلة تخصّ '+esc(e.province)+' وتبقى غير نشطة حتى اختيار المحافظة.':overlap?'تتداخل الفترة مع استثناء سابق. لن يتكرر خصم اليوم نفسه.':'';
   const changedFocus=extra.key&&after.byKey[extra.key];
-  const opening=after.rows[0];
+  const opening=after.rows[0],closing=after.rows.at(-1);
   const mismatch=extra.openFirst&&opening.day&&next.start!==opening.day;
   const cause=after.blocked[next.start]?.map(e=>e.name).join('، ')||
     (!next.days.includes(wd(next.start))?'يوم '+weekdays[wd(next.start)]+' خارج أيام التدريس المختارة':
@@ -567,7 +660,12 @@ function propose(next,label,back,extra={}){
   pending={next,label,back,extra};
   popup('مراجعة إعادة التوزيع',`<div class="stack"><h3>${esc(label)}</h3>
     ${e?`<small>${fmt(e.start,true)} – ${fmt(e.end,true)}</small>`:''}
-    ${extra.settings?`<div class="guide">بداية الدوام · ${full(next.start)}<br>أول حصة · ${esc(opening.l.title)} · ${full(opening.day)}${extra.openFirst?'<br>ستفتح الخطة اليومية على هذه الحصة بعد الاعتماد.':''}</div>`:''}
+    ${extra.settings?`<small>بداية الدوام · ${full(next.start)}</small>`:''}
+    <div class="termOverview">
+      <div>${ic('book')}<span>أول حصة<b>${full(opening.day)}</b></span></div>
+      <div>${ic('check')}<span>آخر حصة<b>${full(closing.day)}</b></span></div>
+    </div>
+    ${extra.openFirst&&!mismatch&&!reasons.length?`<small>ستفتح الخطة اليومية على أول حصة من «${esc(opening.l.title)}» بعد الاعتماد.</small>`:''}
     ${mismatch?hint(esc(cause)+'. عدّل البداية أو اختر أول موعد متاح.')+
       btn('useFirst','cal','اختيار '+full(opening.day)+' كبداية','outline'):''}
     ${extra.done?hint('ستُزال علامات الإنجاز التجريبية فقط. تبقى إنجازاتك وتعديلاتك محفوظة.'):''}
@@ -591,7 +689,7 @@ function commit(){
   if(extra.done){plan.done=extra.done;plan.demoKeys=[]}
   if('ref'in extra)db.ref=extra.ref;
   if(extra.openFirst){
-    plan.lesson=lessons[0].id;tab=1;manage=false;filter='all';chapter='';search='';
+    plan.lesson=lessons[0].id;tab=1;manage=false;clearSearch();
   }
   const focus=extra.openFirst?next.start:extra.focus;
   close();refresh(page!=='calendar');
@@ -599,7 +697,7 @@ function commit(){
   save('اعتُمدت المواعيد في الخطّتين والتقويم');render(extra.openFirst&&page==='day');
 }
 function setGrade(g){
-  db.grade=+g;tab=1;manage=false;chapter='';filter='all';search='';
+  db.grade=+g;tab=db.plans[grade()]?.session??1;manage=false;clearSearch();
   refresh(true);save();render(true);
 }
 function toggleDone(key){
@@ -616,14 +714,24 @@ function mainAction(a,v,z){
     case 'exit':location.href='/exit';break;
     case 'theme':db.dark=!db.dark;save();render();break;
     case 'profile':profile();break;
-    case 'nav':chapter='';search='';filter='all';go(v);break;
+    case 'nav':clearSearch();go(v);break;
     case 'grade':popup('اختر الصف الدراسي',grades.slice(1).map((_,i)=>btn('choose:'+(i+1),grade()===i+1?'check':'cap',gradeTitle(i+1),'event')).join(''));break;
     case 'choose':close();setGrade(v);break;
     case 'lesson':openLesson(v,z||1);break;
     case 'step':openLesson(lessons[lessons.indexOf(lesson)+Number(v)].id);break;
     case 'next':{const r=table.rows.find(r=>!r.taught);if(r)openLesson(r.l.id,r.i);break}
     case 'pick':dialogPick();break;
-    case 'session':tab=+v;refresh(true);render();break;
+    case 'week':showWeek(v);break;
+    case 'bookmark':toggleBookmark(v);break;
+    case 'onlySaved':bookmarksOnly=!bookmarksOnly;updateResults();break;
+    case 'clearSearch':{
+      clearSearch();
+      const root=searchRoot(),q=root.querySelector('#query');
+      q.value='';root.querySelector('#chapter').value='';
+      if(root.querySelector('#filter'))root.querySelector('#filter').value='all';
+      updateResults();q.focus();break
+    }
+    case 'session':tab=+v;refresh(true);save();render();break;
     case 'preview':previewPage(false);break;
     case 'printYear':if(table.missing){showToast('أكمل جدولة جميع الحصص أولًا');break}previewPage(true);break;
     case 'pdf':exportPlan(v==='annual');break;
@@ -656,7 +764,7 @@ function mainAction(a,v,z){
     case 'hide':row.hidden=!row.hidden;saveRows(row.hidden?'أُخفيت الفقرة من الورقة':'أُظهرت الفقرة');break;
     case 'month':month=shiftMonth(month,+v);
       if(page==='calendar'){selected=month+'-01'<c.start?c.start:month+'-01'}render();break;
-    case 'date':selected=v;month=v.slice(0,7);if(page!=='calendar'){page='calendar';calendarFilter='month';render(true)}else render();break;
+    case 'date':if(modal.open)close();selected=v;month=v.slice(0,7);if(page!=='calendar'){page='calendar';calendarFilter='month';render(true)}else render();break;
     case 'today':if(!inRange(currentDay(),c.start,c.end)){showToast('تاريخ المتابعة خارج السنة الدراسية');break}
       selected=currentDay();month=selected.slice(0,7);render();break;
     case 'monthEvents':case 'allEvents':calendarFilter=a==='monthEvents'?'month':'all';render();break;
@@ -696,8 +804,7 @@ document.addEventListener('input',e=>{
   else if(t.id==='chapter')chapter=t.value;
   else if(t.id==='filter')filter=t.value;
   else return;
-  const out=modal.open?modal.querySelector('#results'):$('#results');
-  out.innerHTML=results(out.dataset.simple==='true');
+  updateResults();
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='eventType'){

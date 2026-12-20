@@ -2,7 +2,7 @@
 @font-face{font-family:Readex;src:url(../ReadexPro-500.ttf);font-weight:500 600}
 @font-face{font-family:Readex;src:url(../ReadexPro-700.ttf);font-weight:700 900}
 *{box-sizing:border-box}
-body{--bg:#f4f7f8;--ink:#172f3e;--mut:#617682;--line:#e0e8ea;--panel:#fff;--accent:#067769;--soft:#e5f6f1;--hover:#f1f6f6;--red:#b13d32;--hint:#fff4de;--brown:#945310;--shade:0 2px 4px #193e4d04,0 6px 20px #193e4d03;--rad:20px;--pad:23px;--gap:20px;color-scheme:light;background:var(--bg);color:var(--ink);font:400 14px/1.7 Readex,Arial,sans-serif;margin:0;-webkit-tap-highlight-color:transparent}
+body{--bg:#f4f7f8;--ink:#172f3e;--mut:#536a77;--line:#e0e8ea;--panel:#fff;--accent:#067769;--soft:#e5f6f1;--hover:#f1f6f6;--red:#b13d32;--hint:#fff4de;--brown:#945310;--shade:0 2px 4px #193e4d04,0 6px 20px #193e4d03;--rad:20px;--pad:23px;--gap:20px;color-scheme:light;background:var(--bg);color:var(--ink);font:400 14px/1.7 Readex,Arial,sans-serif;margin:0;-webkit-tap-highlight-color:transparent}
 body.dark{--bg:#102029;--ink:#eaf5f6;--mut:#b1c5c9;--line:#354c56;--panel:#1a303b;--accent:#68d9c1;--soft:#1e4848;--hover:#233f47;--red:#ffaca3;--brown:#fcc989;--hint:#4b3925;color-scheme:dark}
 svg{flex:none;vertical-align:middle}
 button,input,select,textarea{color:inherit;font:inherit}
@@ -425,4 +425,114 @@ td small{font-size:11px}
 @media print{
  #printing .pageImage{width:100%;margin:0;box-shadow:none;break-inside:avoid;break-after:page;height:100vh;object-fit:contain}
  #printing .pageImage:last-child{break-after:auto}
+}
+
+/* Daily lesson and a shortcut to the reference week */
+.lessonCover{background:var(--panel);border-radius:var(--rad);box-shadow:0 0 0 1px var(--line),var(--shade)}
+.lessonCover .hero{border-radius:var(--rad) var(--rad) 0 0;background:linear-gradient(115deg,#138e84,#086a64 55%,#08474c)}
+.lessonCover .hero:before{background-size:24px 24px}
+.lessonCover .hero:after{background:radial-gradient(circle at 20% 63%,#70f6d21f 0 21%,transparent 21.3% 25%,#b4ffea26 25.2% 25.4%,transparent 25.6%)}
+.lessonCover .hero img{width:42%;left:1%;max-height:93%}
+.hero .actions{width:max-content}
+.hero .actions button,.resultHead .bookmark,.weekNav .ib,.onlySaved,.weekOpen,.weekRow,.searchSummary button,.feet button{min-height:44px}
+.hero .ib,.bookmark,.weekNav .ib{width:44px;height:44px}
+.hero .findLesson{background:#ffdc91;color:#12383c;font-weight:700}
+.hero .findLesson:hover{background:#ffe8ba}
+.hero .grade{min-height:36px}
+.hero .glass svg{max-width:20px}
+.hero .bookmark[aria-pressed=true]{color:#ffdc91;background:#12393b88}
+.bookmark[aria-pressed=true] svg,.onlySaved[aria-pressed=true] svg{fill:currentColor}
+.bookmark[aria-pressed=true]{color:var(--accent)}
+.hero button:focus-visible{outline-color:#ffdc91}
+.focusBar,.jumpLesson,.resultHead,.weekNav,.weekSummary,.weekRow,.termOverview>div,.searchSummary{display:flex;align-items:center;gap:10px}
+.focusBar{padding:9px 18px 9px 24px;justify-content:space-between}
+.jumpLesson{flex:1;justify-content:flex-start;text-align:right;line-height:1.5;min-width:0;padding:4px 6px;overflow-wrap:anywhere}
+.jumpLesson small{font-size:12px;color:var(--mut)}
+.jumpLesson strong{font-size:16px}
+.dateLeaf{padding:3px 5px 5px;background:var(--soft);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:53px;color:var(--accent);font-size:10px;line-height:1.45;flex:none}
+.dateLeaf b{font-size:19px;line-height:1.4}
+.weekOpen{color:var(--accent);background:var(--soft);flex:none}
+.weekNav,.weekSummary,.searchSummary{justify-content:space-between}
+.weekNav{font-size:14px;text-align:center;gap:6px}
+.weekSummary{padding:14px 3px 6px;flex-wrap:wrap;font-size:12px;color:var(--mut);gap:6px}
+.weekSummary b{color:var(--accent)}
+.weekSummary .track{width:100%;margin-top:2px;height:5px}
+.weekRow{justify-content:flex-start;text-align:right;padding:9px;width:100%;border-radius:0;border-bottom-color:var(--line);overflow-wrap:anywhere}
+.weekDay{display:grid;place-items:center;width:47px;flex:none;color:var(--mut);font-size:11px}
+.weekDay b{color:var(--ink);font-size:17px}
+.weekText{flex:1;min-width:0}
+.weekRow>svg{color:var(--mut)}
+.weekRow.taught>svg,.weekRow.inFocus .weekDay b,.weekRow.inFocus .weekDay{color:var(--accent)}
+.weekRow.noClass{color:var(--mut)}
+.weekRow.inFocus{background:var(--soft);border-radius:13px;border-color:transparent}
+.weekRow.inFocus .chip{background:var(--panel)}
+.weekRow:last-child{border-bottom:none}
+.termOverview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.termOverview>div{padding:12px;border-radius:12px;background:var(--soft);color:var(--accent);font-size:12px}
+.termOverview b{display:block;color:var(--ink);font-weight:500}
+/* Search and bookmarks */
+.fields.search{align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.fields.search label{flex-basis:100%}
+.fields.search select,.fields.search input{margin:0;color:var(--ink)}
+.fields.search input{padding-inline-start:38px}
+.fields.search svg{position:static}
+.fields.search label>svg{position:absolute;right:13px}
+.fields.search .onlySaved{flex:0 0 auto;white-space:nowrap;color:var(--accent)}
+.fields.search .onlySaved[aria-pressed=true]{background:var(--accent);border-color:transparent;color:var(--panel)}
+.searchSummary{min-height:46px}
+.searchSummary button{font-size:12px}
+.noTopics{display:grid;gap:8px;justify-items:center;padding:35px 12px;text-align:center}
+.noTopics svg{color:var(--accent)}
+.resultHead{gap:6px}
+.resultHead .rowTitle{flex:1;min-width:0;gap:10px}
+.resultHead small{font-size:12px}
+.resultHead .bookmark{color:var(--mut)}
+.resultHead .bookmark[aria-pressed=true]{color:var(--accent)}
+@media(max-width:560px){
+ .lessonCover .hero{padding:13px 15px 16px;min-height:183px}
+ .lessonCover .hero img{width:38%;top:38%;left:.5%;max-height:68%}
+ .lessonCover .heroText{width:65%}
+ .lessonCover .hero h1{font-size:22px;margin:3px 0}
+ .hero .details,.hero .grade{font-size:11.5px;line-height:1.7}
+ .hero .grade{white-space:nowrap;gap:3px}
+ .hero .actions{gap:7px;margin-top:16px}
+ .hero .findLesson{padding:7px 13px;font-size:12.5px}
+ .focusBar{padding:7px 12px;gap:6px}
+ .jumpLesson{padding:4px 0;gap:8px}
+ .jumpLesson small,.weekRow small{font-size:11px}
+ .jumpLesson strong{font-size:13px}
+ .weekOpen{font-size:12px;gap:4px;padding:7px 10px}
+ .weekOpen svg{width:17px}
+ .weekRow{gap:8px;padding:8px 6px}
+ .weekNav{font-size:13px}
+ .weekRow .chip{font-size:10px;padding:3px 7px}
+ .termOverview>div{padding:10px;font-size:11px;gap:5px;align-items:flex-start}
+ .termOverview svg{width:16px}
+ .fields.search .onlySaved{font-size:12px;gap:5px;padding:8px}
+ .fields.search select{font-size:13px;padding-inline:7px}
+ .fields.search #filter{flex-basis:45%}
+ .fields.search:has(#filter) #chapter{flex-basis:100%}
+}
+@media(max-width:370px){
+ .lessonCover .hero h1{font-size:19px}
+ .hero .grade{font-size:10.5px}
+ .hero .findLesson{padding-inline:9px;font-size:12px}
+ .weekOpen{padding-inline:8px}
+ .weekOpen svg,.termOverview svg{display:none}
+ .dateLeaf{min-width:46px}
+ .weekRow{font-size:12px;gap:5px}
+ .jumpLesson small{font-size:10.5px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+.hero .details span{display:inline-block}
+.topicPicker form{height:min(740px,90vh);height:min(740px,90dvh)}
+.topicPicker .inside{flex:1}
+.session .ib{width:44px;height:44px}
+.session .time,.tabs>div button{min-height:44px}
+@media(max-width:390px){
+ .session{padding-inline:6px 1px}
+ .time b{font-size:12px}
+ .session .time small{font-size:10px}
 }

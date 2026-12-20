@@ -28,6 +28,43 @@ const nowIQ = () => iso(new Date(Date.now()+3*3600000));
 const sessionTitle = i => i===1?'الحصة الأولى':'الحصة الثانية';
 const copy = x => JSON.parse(JSON.stringify(x));
 const inRange = (s,a,b) => a<=s && s<=b;
+
+// Only the printed references are reliable. Some topics have no page at all.
+const lastPage = l => l.id==='6.1.3' ? 16 : l.book;
+function searchText(value){
+  return String(value).replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)&15)
+    .replace(/[\u064B-\u065F\u0670ـ]/g,'').replace(/[أإآٱ]/g,'ا')
+    .replace(/ى/g,'ي').replace(/ة/g,'ه').trim().replace(/\s+/g,' ');
+}
+function indexTopics(lessons){
+  return lessons.map((l,index)=>({
+    l,number:index+1,text:searchText(l.title+' '+l.chapterName)
+  }));
+}
+function findTopics(index,query){
+  const q=searchText(query);
+  if(!q)return index;
+  const page=q.match(/^(?:ص(?:فحه)?\s*\.?\s*)?(\d+)$/);
+  if(page)return index.filter(({l})=>l.book!=null && l.book<=+page[1] && +page[1]<=lastPage(l));
+  const words=q.split(' ');
+  return index.filter(({text})=>words.every(w=>text.includes(w)));
+}
+
+// Slice the existing timetable, including partial weeks at both term boundaries.
+function teachingWeek(table,c,anchor){
+  const focus=anchor<c.start?c.start:anchor>c.end?c.end:anchor;
+  const sunday=shift(focus,-wd(focus));
+  const saturday=shift(sunday,6);
+  const days=listDays(sunday<c.start?c.start:sunday,saturday>c.end?c.end:saturday)
+    .map(day=>({day,row:table.byDay[day],events:table.blocked[day]||[],
+      spare:table.days.includes(day)}));
+  return {days,previous:sunday>c.start?shift(sunday,-1):'',
+    next:saturday<c.end?shift(sunday,7):''};
+}
+function focusSession(table,ref){
+  return table.byDay[ref] || table.rows.find(r=>r.day>ref&&!r.taught)
+    || table.rows.find(r=>r.day&&!r.taught);
+}
 // Also recognise exam periods saved before explicit exam types were available.
 function examKind(e){
   if(e.type==='midterm'||e.type==='final')return e.type;
