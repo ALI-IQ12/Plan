@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#08786d">
+<meta name="theme-color" content="#075952">
 <title>خطتي | التخطيط المرتبط للرياضيات</title>
 <style>/*Copyright 2018 The Readex Pro Project Authors (https://github.com/ThomasJockin/readexpro), with Reserved Font Name “RevReading Lexend”.
 
@@ -216,35 +216,44 @@ small,.note{color:var(--mut);display:block;font-size:12.5px;font-weight:400;line
 hr{border:0;border-top:1px solid var(--line);width:100%;margin:0}
 [hidden],#printing{display:none!important}
 .frame{width:min(1160px,92%);margin:auto}
-#head{background:var(--panel);border-bottom:1px solid var(--line)}
-.navbar,.between,.toolbar,.tools,.actions,.brand,.session,.time,.lessonStatus,.legend,.event,.info p,.rowTitle,.hint,.feet,.paperHead,.seg,.week,.checkline{display:flex;align-items:center;gap:9px}
-.navbar,.between,.toolbar,.session,.paperHead{justify-content:space-between}
-.navbar{height:80px;display:grid;grid-template-columns:1fr auto 1fr}
-.navbar>.actions{justify-content:flex-end}
+.between,.toolbar,.tools,.actions,.brand,.session,.time,.lessonStatus,.legend,.event,.info p,.rowTitle,.hint,.feet,.paperHead,.seg,.week,.checkline{display:flex;align-items:center;gap:9px}
+.between,.toolbar,.session,.paperHead{justify-content:space-between}
+/* The selected tab joins the page. The two curved outside corners use the
+   same page background in both themes, including the edge tabs in RTL. */
+#head{color:#fff;background:radial-gradient(ellipse at 87% -60%,#148b78 0,transparent 64%),linear-gradient(115deg,#123f48,#065952);overflow:clip}
+.dark #head{background:linear-gradient(115deg,#102d37,#114f4f)}
+.navbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:16px;min-height:82px}
+.navbar>.actions{justify-content:flex-end;gap:8px}
 .brand{font-size:27px;font-weight:700;gap:10px}
-.logo{width:41px;height:41px}
-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-nav [data-a="nav:day"]{--tint:#e3f6f1;--text:#056b60;--deep:#05665f;--bright:#098474;--night:#173f40;--pale:#8de9d3}
-nav [data-a="nav:annual"]{--tint:#e7f2fc;--text:#145983;--deep:#144f7b;--bright:#226fa4;--night:#1e3d55;--pale:#a3d7ff}
-nav [data-a="nav:calendar"]{--tint:#f0ecff;--text:#61429e;--deep:#543990;--bright:#7452bc;--night:#373454;--pale:#d2c4ff}
-nav button{position:relative;padding:11px 17px;white-space:nowrap;font-size:14px;font-weight:600}
-.navbar nav button{min-height:48px;color:var(--text);background:var(--tint);border-radius:13px}
-.dark nav button{color:var(--pale);background:var(--night)}
-.navbar nav button[aria-current="page"]{
- color:#fff;font-weight:700;background:linear-gradient(115deg,var(--bright),var(--deep));
- box-shadow:0 3px 7px #102f4026,inset 0 1px #ffffff20;
+.logo{width:40px;height:40px}
+.navbar .outline,.navbar .ib{font-size:13px;color:#fff;min-height:44px;border-radius:14px}
+.navbar .outline{border-color:#ffffff38;background:#ffffff0d;gap:6px;padding:7px 12px}
+.navbar .outline span{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navbar .ib{width:44px;height:44px;padding:0}
+.navbar [data-a="theme"] svg{width:22px;height:22px}
+.navbar nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-self:end;padding-top:14px}
+nav [data-a="nav:day"]{--tab-ink:#006e61;--tab-light:#7ee7cf}
+nav [data-a="nav:annual"]{--tab-ink:#175e98;--tab-light:#a0d7ff}
+nav [data-a="nav:calendar"]{--tab-ink:#6846a2;--tab-light:#cebaff}
+.navbar nav button{--shoulder:13px;position:relative;min-height:58px;line-height:1.5;border:none;border-radius:17px 17px 0 0;padding:12px 22px;font-size:15px;font-weight:500;color:#eefaf9;white-space:nowrap;gap:9px;transition:color .15s}
+nav .tabIcon{width:25px;height:25px;--detail:#9adacf}
+.navbar nav [aria-current="page"]{background:var(--bg);font-weight:700;color:var(--tab-ink)}
+.dark .navbar nav [aria-current="page"]{color:var(--tab-light)}
+nav [aria-current] .tabIcon{--detail:#dc8b16}
+.dark nav [aria-current] .tabIcon{--detail:#ffd47a}
+nav [aria-current]::before,nav [aria-current]::after{content:"";position:absolute;bottom:0;width:var(--shoulder);height:var(--shoulder);pointer-events:none}
+nav [aria-current]::before{right:100%;background:radial-gradient(circle var(--shoulder) at top left,transparent calc(100% - .6px),var(--bg) 100%)}
+nav [aria-current]::after{left:100%;background:radial-gradient(circle var(--shoulder) at top right,transparent calc(100% - .6px),var(--bg) 100%)}
+.navbar button:focus-visible{outline:2px solid #ffd67e;outline-offset:-4px}
+.navbar nav [aria-current]:focus-visible{outline-color:currentColor}
+@media(hover:hover){
+ .navbar>.actions button:not(:disabled):hover,.brand button:not(:disabled):hover,.navbar nav button:not([aria-current]):hover{background-color:#ffffff14;color:#fff}
 }
-nav [aria-current="page"]::after{
- content:"";position:absolute;bottom:4px;left:50%;transform:translateX(-50%);
- width:28px;height:3px;border-radius:4px;background:#ffd078;
-}
-@media(hover:hover){nav button:not([aria-current]):hover{border-color:currentColor}}
-@media(forced-colors:active){nav [aria-current="page"]{outline:3px solid Highlight}}
-.navbar .outline span{max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(forced-colors:active){nav [aria-current="page"]{outline:3px solid Highlight;outline-offset:-4px}}
 #view{padding:26px 0 60px}
 .outline,.smallBtn{border-color:var(--line);background:var(--panel)}
 .ib{width:38px;height:38px;min-height:38px;color:var(--mut);padding:0;flex-shrink:0}
-.ib.outline,.navbar button{min-height:42px;color:var(--ink)}
+.ib.outline{min-height:42px;color:var(--ink)}
 .ib.outline{width:42px}
 .primary,.ib.primary{background:#087e70;color:white}
 .danger{background:#a13428;color:white}
@@ -435,18 +444,24 @@ td small{font-size:11px}
 .paper .paragraph{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;white-space:pre-line}
 .paragraph b{color:var(--accent)}
 .paper table{margin-top:12px}
+@media(max-width:1150px){
+ .navbar{grid-template-columns:auto minmax(0,1fr) auto}
+ .navbar nav button{font-size:14px;padding-inline:8px;gap:6px}
+}
+@media(max-width:960px){
+ .navbar{grid-template-columns:auto minmax(0,1fr);padding-top:max(10px,env(safe-area-inset-top));gap:0 6px}
+ .navbar nav{grid-area:2 / 1 / 3 / -1;padding-top:12px}
+ .navbar nav button{min-height:54px;--shoulder:min(14px,3vw)}
+ .navbar [data-a="profile"]{min-width:0}
+}
 @media(max-width:1060px){
  body{--gap:15px;--pad:18px}.frame{width:95%}.columns{grid-template-columns:minmax(0,1.8fr) minmax(316px,1fr)}
- .navbar{grid-template-columns:auto 1fr auto}nav{justify-content:center}nav button{font-size:13px;padding:8px 10px}
  .hero{padding:20px;min-height:202px}.heroText{width:62%}.hero img{width:39%}.tabs>div{gap:10px}
  .dates{margin-right:0}.stats{padding-inline:5px}
 
 }
 @media(max-width:860px){
  .frame{width:min(650px,94%)}#view{padding-top:16px}
- .navbar{display:flex;flex-wrap:wrap;gap:12px;height:auto;padding:12px 0}
- nav{order:3;width:100%;gap:6px}
- nav button{padding:8px 4px;font-size:13px;gap:5px}
  .columns{display:flex;flex-direction:column;align-items:stretch}
  .daily>aside{margin:0}
  .times{padding:14px var(--pad)}
@@ -463,13 +478,12 @@ td small{font-size:11px}
 }
 @media(max-width:560px){
  body{--pad:14px;--gap:12px;--rad:17px}
- .brand{font-size:23px;gap:7px}.logo{width:35px;height:35px}
- .navbar .outline{font-size:12px;padding:6px 9px;gap:5px}
- .navbar .ib,.ib.outline{width:38px;min-height:38px;height:38px}
- .navbar .actions,.toolbar .actions{gap:6px}
- .navbar .outline span{max-width:99px}
- nav button{font-size:12px;gap:4px}
- nav svg{width:17px}
+ .brand{font-size:24px;gap:8px}.logo{width:35px;height:35px}
+ .navbar .outline{font-size:12px;padding:6px 10px;gap:5px}
+ .navbar .actions{gap:5px}
+ .toolbar .actions{gap:6px}
+ .navbar .outline span{max-width:100px}
+ .navbar nav button{flex-direction:column;gap:4px;min-height:68px;font-size:clamp(12px,3.55vw,14px);padding:9px 1px 8px;white-space:normal}
  .hero{min-height:164px;padding:13px 16px}
  .heroText{width:69%}
  .hero img{width:36%;left:1%}
@@ -532,8 +546,6 @@ td small{font-size:11px}
  input[type=date]{padding:9px 5px;font-size:13px}
 }
 @media(max-width:390px){
- nav button{font-size:11.5px;padding-inline:1px;gap:3px}
- nav svg{width:16px}
  .tabs>button svg,.lessonStatus .link svg,.editor .primary svg{display:none}
  .tabs>div{gap:8px}
  .hero h1{font-size:20px}
@@ -547,13 +559,13 @@ td small{font-size:11px}
  .entry>.actions button{width:28px}
  .entry{gap:7px}
  .legend{gap:5px}
- .navbar .actions{gap:3px}
- .navbar .outline span{max-width:80px}
+ .navbar .outline span{max-width:85px}
 }
 @page{size:A4;margin:13mm}
 @media(max-width:359px){
- nav button{flex-direction:column;gap:1px;padding:6px 1px 10px}
- nav svg{height:17px}
+ .brand{gap:5px;font-size:21px}
+ .navbar .outline span{max-width:76px}
+ .navbar .outline{padding-inline:6px}
 }
 @media print{
  body,body.dark{--line:#ccd9d6;--accent:#04594f;--soft:#eef7f6;--mut:#344849;overflow:visible!important;background:white;color:#172f3e;print-color-adjust:exact;-webkit-print-color-adjust:exact}
@@ -1366,7 +1378,28 @@ function error(s){const el=$('.inside');el.querySelector('.err')?.remove();el.in
 function confirmed(title,explain,yes,call){
   popup(title,`<p>${explain}</p>`,submit(yes,'','danger'),()=>{close();call()});
 }
-const logo=`<svg viewBox="0 0 44 44" class="logo" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#087c72"/><path fill="white" d="M10 13a5 5 0 015-5h16q3 0 3 3v21q0 3-3 3H15q-5 0-5-5Z"/><path d="M16 15h12m-12 5h7m-7 9h13" stroke="#087c72" stroke-width="3" stroke-linecap="round"/><path d="M23 27h6v11l-3-2-3 2Z" fill="#ffb743"/></svg>`;
+const logo=`<svg viewBox="0 0 44 44" class="logo" aria-hidden="true"><rect width="44" height="44" rx="13" fill="#fff"/><path fill="#08786c" d="M10 13a5 5 0 015-5h16q3 0 3 3v21q0 3-3 3H15q-5 0-5-5Z"/><path d="M16 15h12m-12 5h7m-7 9h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M23 27h6v11l-3-2-3 2Z" fill="#ffb743"/></svg>`;
+const planTabs=[
+  ['day','الخطة اليومية',
+    'M12 6C9.5 4.5 6 4 2 5v14c4-1 7.5-.5 10 1 2.5-1.5 6-2 10-1V5c-4-1-7.5-.5-10 1Zm0 0v14M5.5 9l3 .4m-3 3 3 .4',
+    'M15.5 4.9v8l2-1.6 2 1.6V4.6Z'],
+  ['annual','الخطة السنوية',
+    'M6 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM2 7h4m-4 5h4m-4 5h4m7-9h4m-4 4h4m-4 4h4',
+    'M9 7h2v2H9Zm0 4h2v2H9Zm0 4h2v2H9Z'],
+  ['calendar','التقويم العراقي',
+    'M5 5h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 21H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 5ZM7 2v5m10-5v5M3 10h18',
+    'm8 15 1.5-1.5 2 2 3.5-3.5 1.5 1.5-5 5Z']
+];
+function planNavigation(){
+  const tabs=planTabs.map(([id,label,shape,detail])=>{
+    const icon=`<svg class="tabIcon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="${shape}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="${detail}" fill="var(--detail)"/>
+    </svg>`;
+    return btn('nav:'+id,'',icon+'<span>'+label+'</span>','','',page===id?'aria-current="page"':'');
+  });
+  return `<nav aria-label="الخطط والتقويم">${tabs.join('')}</nav>`;
+}
 function pdfControls(){
   const verb=host?'حفظ':'تحميل';
   return `<div class="pdfControls">
@@ -1375,13 +1408,15 @@ function pdfControls(){
   </div>`;
 }
 function render(top=false){
+  const focused=$('#head button:focus-visible')?.dataset.a;
   document.body.classList.toggle('dark',db.dark);
   $('#head').innerHTML=`<div class="frame navbar">
     <div class="brand">${host?ib('exit','right','العودة إلى خطتي'):''}${logo}خطتي</div>
-    <nav aria-label="الخطط والتقويم">${[['day','book','الخطة اليومية'],['annual','year','الخطة السنوية'],['calendar','cal','التقويم العراقي']].map(([p,i,t])=>btn('nav:'+p,i,t,'','',page===p?'aria-current="page"':'')).join('')}</nav>
-    <div class="actions">${ib('theme',db.dark?'sun':'moon',db.dark?'الوضع الفاتح':'الوضع الداكن','','outline')}${btn('profile','person',`<span>${esc(db.teacher||'بيانات المعلّم')}</span>${ic('down',15)}`,'outline')}</div>
+    ${planNavigation()}
+    <div class="actions">${ib('theme',db.dark?'sun':'moon',db.dark?'الوضع الفاتح':'الوضع الداكن')}${btn('profile','person',`<span>${esc(db.teacher||'بيانات المعلّم')}</span>${ic('down',15)}`,'outline')}</div>
   </div>`;
   $('#view').innerHTML=`<div class="frame">${pdfControls()}${!canSave?hint('التخزين معطّل في هذا المتصفح. ستبقى التعديلات حتى إغلاق المعاينة فقط.') :''}${page==='day'?daily():page==='annual'?annual():calendarPage()}</div>`;
+  if(focused)$(`#head [data-a="${focused}"]`)?.focus({preventScroll:true});
   placeTimes();
   if(top)window.scrollTo(0,0);
 }
