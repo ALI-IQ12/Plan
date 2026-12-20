@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import 'course_writer.dart';
 import 'daily_sheet.dart';
@@ -11,6 +12,7 @@ import 'paper_layout.dart';
 import 'plans.dart';
 
 typedef PaperProgress = void Function(int ready, int total);
+typedef CollectionOptions = ({bool print, bool dateFields});
 
 class CourseCancelled implements Exception {
   const CourseCancelled();
@@ -36,9 +38,10 @@ class PlanPdf {
     Catalog catalog,
     String filename, {
     PaperProgress? onProgress,
+    CollectionOptions options = (print: false, dateFields: true),
   }) async {
     final sheets = DailySheet.build(settings, catalog, allTopics: true);
-    final pages = [for (final sheet in sheets) ...PaperLayout.daily(sheet)];
+    final pages = [for (final sheet in sheets) ...PaperLayout.daily(sheet, dateFields: options.dateFields)];
     onProgress?.call(0, pages.length);
     final cache = await documents.invokeMethod<String>('cacheDir');
     if (cache == null) throw const FileSystemException('Missing cache');
@@ -70,6 +73,15 @@ class PlanPdf {
         await writer.finish();
       } finally {
         await handle.close();
+      }
+      if (options.print) {
+        // Keep the cached PDF alive for the system print dialog, then release it in finally.
+        return await Printing.layoutPdf(
+          name: filename,
+          format: fullA4,
+          dynamicLayout: false,
+          onLayout: (_) => file.readAsBytes(),
+        );
       }
       return await documents.invokeMethod<bool>('savePdf', {
             'path': file.path,

@@ -380,11 +380,12 @@ class _PlanHomeState extends State<PlanHome> {
       buildPdf: yearly ? annualFile : () => PlanPdf.daily(DailySheet.build(daily, catalog)),
       buildCollection: yearly
           ? null
-          : (filename, progress) => PlanPdf.dailyCollection(
+          : (filename, progress, options) => PlanPdf.dailyCollection(
               DailySettings(catalog, daily.toJson()),
               catalog,
               filename,
               onProgress: progress,
+              options: options,
             ),
     );
   }

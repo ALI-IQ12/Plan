@@ -69,6 +69,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'جمع الأعداد الصحيحة'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('المزيد من الخيارات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طباعة الصف كاملًا'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تُطبع الحصتان بدون يوم وتاريخ'), findsOneWidget);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تبقى خانات اليوم والتاريخ فارغة'), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تصدير PDF'));
     await tester.pumpAndSettle();
     final export = find.text('تحميل خطة المادة كاملة');

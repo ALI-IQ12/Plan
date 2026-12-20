@@ -8,26 +8,24 @@ function thumb(p,annual){
   const id=(annual?'year-':'day-')+p.id;
   return window.BUNDLE?.thumbs[id]||'../gallery/'+id+'.webp';
 }
-function galleryButton(p,annual){
-  const selected=p.id===paperId(annual);
-  return `<button type="button" class="designTile ${selected?'picked':''}" data-a="style:${p.id}:${+annual}" aria-pressed="${selected}"><img alt="" loading="lazy" src="${thumb(p,annual)}"><span>${esc(p.name)}</span>${selected?ic('check',19):''}</button>`;
-}
-function designRail(annual){
-  const p=selectedPaper(annual);
-  const set=[p,...papers.filter(x=>x.id!==p.id)].slice(0,4);
-  return `<section class="card rail">
-    ${stitle('تصميم الورقة','year',btn('designs:'+Number(annual),'','عرض الكل (٤٧) '+ic('left',15),'link'))}
-    <div class="four">${set.map(x=>galleryButton(x,annual)).join('')}</div>
-    ${btn(annual?'printYear':'preview','eye',annual?'معاينة الخطة السنوية':'معاينة الخطة اليومية','outline full')}</section>`;
-}
-function gallery(annual){
-  popup('تصميم الورقة',`<p>${annual?'الخطة السنوية':'الخطة اليومية'} · ٤٧ تصميمًا</p><div class="allDesigns">${papers.map(x=>galleryButton(x,annual)).join('')}</div>`,btn('close','','رجوع','outline'),null,true);
+function gallery(scope){
+  const annual=scope==='annual';
+  const tiles=papers.map(p=>{
+    const selected=p.id===paperId(annual);
+    return `<button type="button" class="designTile ${selected?'picked':''}" data-a="style:${p.id}:${scope}" aria-pressed="${selected}"><img alt="" loading="lazy" src="${thumb(p,annual)}"><span>${esc(p.name)}</span>${selected?ic('check',19):''}</button>`;
+  });
+  popup('تصميم الورقة',`<p>${annual?'الخطة السنوية':'الخطة اليومية'} · ${ar(papers.length)} تصميمًا</p><div class="allDesigns">${tiles.join('')}</div>`,
+    btn('proof:'+scope,'eye','العودة إلى المعاينة','outline'),null,true);
 }
 const loadPic=async src=>{const img=new Image();img.src=src;await img.decode();return img};
-function paperData(year){
-  const model=plan.edits[lesson.id]?.style||host?.model||content.lessons[lesson.id].default;
-  return {year,p:selectedPaper(year),items:copy(rows),lesson,days:[first.day,second.day],teacher:db.teacher,group:db.group,school:db.school,model:content.models[model],
+// null omits both date columns. Empty strings reserve room for handwritten dates.
+function paperData(year,topic=lesson,days=[first.day,second.day]){
+  const model=plan.edits[topic.id]?.style||host?.model||content.lessons[topic.id].default;
+  return {year,p:selectedPaper(year),items:year?[]:lessonParts(topic),lesson:topic,days,teacher:db.teacher,group:db.group,school:db.school,model:content.models[model],
     grade:gradeTitle(grade()),start:config().start,end:table.end,sample:config().sample||activeEvents(config()).some(e=>e.demo),available:table.days.length,count:lessons.length,weeks:year?annualWeeks():[]};
+}
+function courseData(topic,manual){
+  return paperData(false,topic,manual?['','']:null);
 }
 function annualWeeks(){
   const weeks=[];
@@ -48,12 +46,16 @@ function annualWeeks(){
   return weeks;
 }
 const mathRuns=s=>s.replace(/\u2066([^\u2069]*)\u2069|\(?[+−]?[٠-٩0-9]+(?:[٫.][٠-٩0-9]+)?\)?(?: *[−+×÷=<>] *\(?[+−]?[٠-٩0-9]+(?:[٫.][٠-٩0-9]+)?\)?)+|[+−][٠-٩0-9]+/g,(m,v)=>'\u2066\u202d'+(v??m)+'\u202c\u2069');
-async function paperPages(data,scale=3,firstOnly=false){
+const paperWidth=595.28,paperHeight=841.89;
+async function paperArtwork({p,year}){
+  const source=p.full?(window.BUNDLE?.folios[p.id]||'../folio/'+p.id+'.webp'):(year&&p.cover||p.top);
+  return Promise.all([loadPic(source),p.bottom?loadPic(p.bottom):null,document.fonts.load('400 12px Alexandria'),document.fonts.load('700 12px Alexandria')]);
+}
+async function paperPages(data,scale=3,firstOnly=false,{artwork,offset=0,quality}={}){
   const {year,p,items,lesson:l,days,teacher,group,model,grade,school}=data;
   const [main,deep,accent,fill,light,line]=p.colors;
-  const W=595.28,H=841.89,limit=H-(p.full?55.5:24),ink='#222321',white='#fff';
-  const source=p.full?(window.BUNDLE?.folios[p.id]||'../folio/'+p.id+'.webp'):(year&&p.cover||p.top);
-  const [art,footer]=await Promise.all([loadPic(source),p.bottom?loadPic(p.bottom):null,document.fonts.load('400 12px Alexandria'),document.fonts.load('700 12px Alexandria')]);
+  const W=paperWidth,H=paperHeight,limit=H-(p.full?55.5:24),ink='#222321',white='#fff';
+  const [art,footer]=artwork||await paperArtwork(data);
   const figs={};
   if(!year)for(const r of items)if(r.figure&&!r.hidden)figs[r.id]=await loadPic(figures[r.figure]||'../talk/'+r.figure+'.webp');
   const canvas=document.createElement('canvas');canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
@@ -104,10 +106,16 @@ async function paperPages(data,scale=3,firstOnly=false){
     }};
   }
   function session(i){
-    const date=days[i-1],widths=[82,108,144,167,W-501];
-    const names=['اليوم','التاريخ','الصف / الشعبة','الفصل / الدرس','الحصة'];
-    const values=[date?weekdays[wd(date)]:'',date?fmt(date,true):'',grade+'  /  '+(group||'ــــ'),ar(l.chapter)+'  /  '+(l.lesson?ar(l.lesson):l.kind),sessionTitle(i)];
-    return [grid(names.map((n,j)=>[n,widths[j],fill,true]),deep),grid(values.map((v,j)=>[v,widths[j],white,j===4]),main)];
+    const widths=days?[144,167,W-501]:[232,210,W-442];
+    const names=['الصف / الشعبة','الفصل / الدرس','الحصة'];
+    const values=[grade+'  /  '+(group||'ــــ'),ar(l.chapter)+'  /  '+(l.lesson?ar(l.lesson):l.kind),sessionTitle(i)];
+    if(days){
+      const date=days[i-1];
+      widths.unshift(82,108);
+      names.unshift('اليوم','التاريخ');
+      values.unshift(date?weekdays[wd(date)]:'',date?fmt(date,true):'');
+    }
+    return [grid(names.map((n,j)=>[n,widths[j],fill,true]),deep),grid(values.map((v,j)=>[v,widths[j],white,j===values.length-1]),main)];
   }
   function section(n,label,compact){
     return {h:compact?21:25,draw(y){
@@ -165,7 +173,7 @@ async function paperPages(data,scale=3,firstOnly=false){
       g.drawImage(art,0,split,art.width,art.height-split,0,H-52.5,W,52.5);
     }else if(footer)g.drawImage(footer,0,H-21,W,21);
     else box(0,H-3,W,3,main);
-    text(ar(n),11,H-(p.full?25:15),W-22,9,p.full,p.full?white:main,true);
+    text(ar(n+offset),11,H-(p.full?25:15),W-22,9,p.full,p.full?white:main,true);
     if(!year){
       const base=p.full?86:p.illustrated?0:18;
       const width=p.illustrated?345:W-20,x=(W-width)/2;
@@ -202,7 +210,13 @@ async function paperPages(data,scale=3,firstOnly=false){
     put(grid([['الشهر',101,main,true],['الأسبوع',117,main,true],['فقرات الخطة',W-218,main,true]],white,main,25));
     return y;
   }
-  function finish(){pages.push(canvas.toDataURL('image/jpeg',.945))}
+  // Bulk jobs keep compressed blobs only. A canvas is released before the next topic.
+  async function finish(){
+    if(!quality){pages.push(canvas.toDataURL('image/jpeg',.945));return}
+    const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    if(!image)throw new Error('JPEG encoding failed');
+    pages.push(image);
+  }
   let y=start(1);
   if(year){
     for(const w of data.weeks){
@@ -211,7 +225,7 @@ async function paperPages(data,scale=3,firstOnly=false){
       const detail=[...w.items,...w.breaks].join('\n')||(w.days?'أيام احتياط للتعويض':'لا توجد حصص في هذه الأيام');
       const week=label=>grid([[label?monthTitle(w.month):'',101,fill,true],['الأسبوع '+grades[w.index]+'\n'+range,117,shade,true],[detail,W-218,shade]],deep,label?accent:line,30);
       let row=week(w.index===1);
-      if(y+row.h>limit){finish();if(firstOnly)return pages;y=start(pages.length+1);row=week(true)}
+      if(y+row.h>limit){await finish();if(firstOnly){canvas.width=1;return pages;}y=start(pages.length+1);row=week(true)}
       row.draw(y);y+=row.h;
     }
   }else{
@@ -219,32 +233,31 @@ async function paperPages(data,scale=3,firstOnly=false){
     let blocks=dayBlocks(false);
     if(y+height(blocks.flat())>limit)blocks=dayBlocks(true);
     for(const block of blocks){
-      if(y+height(block)>limit){finish();if(firstOnly)return pages;y=start(pages.length+1)}
+      if(y+height(block)>limit){await finish();if(firstOnly){canvas.width=1;return pages;}y=start(pages.length+1)}
       for(const b of block){b.draw(y);y+=b.h}
     }
   }
-  finish();canvas.width=1;canvas.height=1;
+  await finish();canvas.width=1;canvas.height=1;
   return pages;
 }
 // One JPEG image per A4 page, with explicit byte offsets for the PDF cross-reference table.
-function createPlanPdf(images){
+function createPlanPdf(images,scale=3){
+  const width=Math.round(paperWidth*scale),height=Math.round(paperHeight*scale);
   const chunks=[],offsets=[0],encoder=new TextEncoder();
   let n=0;
-  function write(s){const bytes=typeof s==='string'?encoder.encode(s):s;chunks.push(bytes);n+=bytes.length}
+  function write(s){const bytes=typeof s==='string'?encoder.encode(s):s;chunks.push(bytes);n+=bytes.size??bytes.length}
   function obj(id,s){offsets[id]=n;write(id+' 0 obj\n'+s+'\nendobj\n')}
   write('%PDF-1.4\n%âãÏÓ\n');
   obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
   obj(2,`<< /Type /Pages /Count ${images.length} /Kids [${images.map((_,i)=>(3+i*3)+' 0 R').join(' ')}] >>`);
-  images.forEach((url,i)=>{
+  images.forEach((jpeg,i)=>{
     const id=3+i*3;
     const cmd='q 595.28 0 0 841.89 0 0 cm /Sheet Do Q\n';
     obj(id,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Sheet ${id+2} 0 R >> >> /Contents ${id+1} 0 R >>`);
     obj(id+1,`<< /Length ${cmd.length} >>\nstream\n${cmd}endstream`);
-    const s=atob(url.split(',')[1]),bytes=new Uint8Array(s.length);
-    for(let j=0;j<s.length;j++)bytes[j]=s.charCodeAt(j);
     offsets[id+2]=n;
-    write(`${id+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width 1786 /Height 2526 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
-    write(bytes);write('\nendstream\nendobj\n');
+    write(`${id+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n`);
+    write(jpeg);write('\nendstream\nendobj\n');
   });
   const start=n;
   write(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);

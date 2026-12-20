@@ -186,7 +186,12 @@ class PaperPainter extends CustomPainter {
 }
 
 class PaperLayout {
-  static List<PlanPaper> daily(DailySheet sheet, {PaperMargins? margins, PaperStyle? paper}) {
+  static List<PlanPaper> daily(
+    DailySheet sheet, {
+    PaperMargins? margins,
+    PaperStyle? paper,
+    bool dateFields = true,
+  }) {
     final area = _PaperArea(margins ?? sheet.settings.margins);
     final style = paper ?? sheet.settings.paper;
     final color = Color(style.main);
@@ -201,7 +206,7 @@ class PaperLayout {
       _Band step(Entry item, {bool label = true, bool example = false}) =>
           _step(item, label: label, example: example, color: color, compact: compact);
       return [
-        _combine([_session(sheet, style, second: false), ...foundations]),
+        _combine([_session(sheet, style, second: false, dateFields: dateFields), ...foundations]),
         _combine([
           section('١   التهيئة'),
           step(sheet.warm, label: false),
@@ -213,7 +218,11 @@ class PaperLayout {
           step(sheet.teaching[1], example: true),
         ]),
         for (final item in sheet.teaching.skip(2)) step(item),
-        _combine([_session(sheet, style, second: true), section('٣   التدريب'), step(sheet.practice.first)]),
+        _combine([
+          _session(sheet, style, second: true, dateFields: dateFields),
+          section('٣   التدريب'),
+          step(sheet.practice.first),
+        ]),
         for (final item in sheet.practice.skip(1).take(3)) step(item),
         _combine([section('٤   التقويم'), step(sheet.practice[4], label: false)]),
         _combine([section('٥   التوسعة'), step(sheet.practice[5], label: false)]),
@@ -392,19 +401,24 @@ _Band _dailyTitle(DailySheet sheet, String metadata, PaperStyle style, {bool con
   });
 }
 
-_Band _session(DailySheet sheet, PaperStyle style, {required bool second}) {
+_Band _session(DailySheet sheet, PaperStyle style, {required bool second, required bool dateFields}) {
   final stamp = second ? sheet.settings.secondDate : sheet.settings.date;
-  final widths = [82.0, 108.0, 144.0, 167.0, a4.width - 501];
+  final widths = dateFields ? [82.0, 108.0, 144.0, 167.0, a4.width - 501] : [232.0, 210.0, a4.width - 442];
   final chapter =
       '${number(sheet.lesson.chapter)}  /  ${sheet.lesson.index <= 0 ? sheet.lesson.kind : number(sheet.lesson.index)}';
   final details = [
-    stamp == null ? '' : weekdays[stamp.weekday % 7],
-    stamp == null ? '' : fullDate(stamp),
+    if (dateFields) stamp == null ? '' : weekdays[stamp.weekday % 7],
+    if (dateFields) stamp == null ? '' : fullDate(stamp),
     '${gradeName(sheet.lesson.grade)}  /  ${sheet.settings.group.isEmpty ? 'ــــ' : sheet.settings.group}',
     chapter,
     second ? 'الحصة الثانية' : 'الحصة الأولى',
   ];
-  const labels = ['اليوم', 'التاريخ', 'الصف / الشعبة', 'الفصل / الدرس', 'الحصة'];
+  final labels = [
+    if (dateFields) ...['اليوم', 'التاريخ'],
+    'الصف / الشعبة',
+    'الفصل / الدرس',
+    'الحصة',
+  ];
   return _combine([
     _grid(
       [for (var i = 0; i < labels.length; i++) _cell(labels[i], widths[i], Color(style.fill), bold: true)],
@@ -412,7 +426,10 @@ _Band _session(DailySheet sheet, PaperStyle style, {required bool second}) {
       line: Color(style.line),
     ),
     _grid(
-      [for (var i = 0; i < details.length; i++) _cell(details[i], widths[i], Colors.white, bold: i == 4)],
+      [
+        for (var i = 0; i < details.length; i++)
+          _cell(details[i], widths[i], Colors.white, bold: i == details.length - 1),
+      ],
       color: Color(style.main),
       line: Color(style.line),
     ),

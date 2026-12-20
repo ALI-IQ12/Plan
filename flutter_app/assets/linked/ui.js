@@ -302,9 +302,11 @@ function paragraphs(i,printing=false){
 function daily(){
   const r=tab===2?second:first;
   const hidden=rows.filter(x=>x.hidden&&(!tab||x.s===tab)).length;
-  return `<div class="columns daily"><div class="mainCol">${hero()}<div class="slot"></div>${designRail(false)}
+  return `<div class="columns daily"><div class="mainCol">${hero()}<div class="slot"></div>
     <section class="card editor">
-    ${stitle('محرّر الخطة اليومية','edit',btn('preview','eye','معاينة الورقة','primary'))}
+    <div class="editorHead"><h2>${ic('edit',22)}محرّر الخطة اليومية</h2>
+      <div class="paperActions">${btn('preview','eye','معاينة الدرس','outline')}${btn('course','print','طباعة الصف كاملًا','primary')}</div>
+    </div>
     <div class="tabs between"><div>${[1,2,0].map(t=>btn('session:'+t,'',t?sessionTitle(t):'الكل',tab===t?'selected':'','',`aria-pressed="${tab===t}"`)).join('')}</div>
     ${btn('manage',manage?'tick':'tune',manage?'تمّ':'ترتيب الفقرات',manage?'link':'subtle')}</div>
     ${manage?`<div class="guide">استخدم السهمين لتغيير ترتيب الفقرات، والعين لإظهارها أو إخفائها. يمكنك نقل الفقرة إلى الحصة الأخرى عند تعديلها.</div>`:''}
@@ -438,7 +440,6 @@ function annual(){
     <div class="columns"><div class="stack">
       <section class="stats">${[[lessons.length,'موضوعًا'],[n,'مكتملة'],[partial,'قيد التدريس'],[table.free,'أيام احتياط']].map(([v,t])=>`<div><strong>${ar(v)}</strong><small>${t}</small></div>`).join('')}</section>
       ${reviewCard()}
-      ${designRail(true)}
       ${table.missing?hint('حصص غير مجدولة · '+ar(table.missing)+'، راجع مواعيد الدوام والامتحانات أو أضف أيامًا.'):''}
       <section class="card">${stitle('توزيع الدروس','list',btn('nav:calendar','cal','التقويم','link'))}
       ${lookup()}</section></div>
@@ -526,31 +527,103 @@ function editPara(id,reset=false){
 function sheetsMarkup(images){
   return images.map((url,i)=>'<img class="pageImage" alt="الصفحة '+ar(i+1)+'" src="'+url+'">').join('');
 }
-async function preparePrint(images){
-  modal.close();
-  $('#printing').innerHTML=sheetsMarkup(images);
-  await Promise.all([...$('#printing img')].map(img=>img.decode()));
+let printUrls=[];
+function releasePrint(){
+  $('#printing').replaceChildren();
+  printUrls.forEach(url=>URL.revokeObjectURL(url));
+  printUrls=[];
+}
+window.addEventListener('afterprint',releasePrint);
+async function preparePrint(images,active=()=>true){
+  releasePrint();
+  const urls=images.map(image=>typeof image==='string'?image:URL.createObjectURL(image));
+  printUrls=urls.filter(url=>url.startsWith('blob:'));
+  const root=$('#printing');
+  root.innerHTML=sheetsMarkup(urls);
+  // Wait for image loads without forcing every A4 bitmap into the decode cache.
+  await Promise.all([...root.querySelectorAll('img')].map(img=>new Promise((resolve,reject)=>{
+    if(img.complete){if(img.naturalWidth)resolve();else reject(new Error('Unreadable page'));return}
+    img.onload=resolve;
+    img.onerror=reject;
+  })));
+  if(!active()){releasePrint();return}
+  close();
   if(host)location.href='/print';else window.print();
 }
-async function previewPage(year){
-  const data=paperData(year);
-  popup(year?'معاينة الخطة السنوية':'معاينة الخطة اليومية',
-    `<div class="between paperOptions">${btn('designs:'+Number(year),'year',esc(data.p.name)+' '+ic('down',14),'outline')}${btn('zoom','search','تكبير','link')}</div><div id="proofPages">جارٍ إعداد المعاينة…</div>`,
-    btn('pdf:'+(year?'annual':'day'),'download','حفظ PDF','primary')+btn('print:'+Number(year),'print','طباعة','outline')+btn('close','', 'رجوع','outline'),null,true);
+let courseIndex=0,manualDates=false;
+function courseOptions(){
+  return `<div class="courseOptions">
+    <div class="courseSummary">${badge('cap')}<div><strong>${gradeTitle(grade())}</strong>
+    <small>${ar(lessons.length)} موضوعًا · ${ar(lessons.length*2)} حصة بالترتيب</small></div></div>
+    <label class="checkline"><input id="manualDates" type="checkbox" ${manualDates?'checked':''}>إظهار خانتَي اليوم والتاريخ فارغتين للكتابة باليد</label>
+    <small id="dateMode">${manualDates?'لن تُطبع مواعيد الحصص.':'تُطبع الحصتان بدون يوم وتاريخ.'} تبقى مواعيدك محفوظة.</small>
+    <label class="courseTopic">معاينة موضوع من الملف
+    <select id="courseTopic">${lessons.map((l,i)=>`<option value="${i}" ${i===courseIndex?'selected':''}>${ar(i+1)} · ${esc(l.title)} — ${esc(l.chapterName)}</option>`).join('')}</select></label>
+  </div>`;
+}
+async function previewPage(scope){
+  const year=scope==='annual',course=scope==='course';
+  const data=course?courseData(lessons[courseIndex],manualDates):paperData(year);
+  const title=course?'الخطة اليومية للصف كاملًا':year?'معاينة الخطة السنوية':'معاينة الخطة اليومية';
+  const actions=course
+    ? (host?'':btn('courseOutput:save','download','حفظ PDF','outline'))+btn('courseOutput:print','print',host?'طباعة الصف أو حفظ PDF':'طباعة الصف كاملًا','primary')
+    : btn('pdf:'+scope,'download','حفظ PDF','primary')+btn('print:'+scope,'print','طباعة','outline')+btn('close','','رجوع','outline');
+  popup(title,`${course?courseOptions():''}
+    <div class="between paperOptions">${btn('designs:'+scope,'year','تصميم الورقة · '+esc(data.p.name)+' '+ic('down',14),'outline')}${btn('zoom','search','تكبير','link')}</div>
+    <div id="proofPages" aria-live="polite">جارٍ إعداد المعاينة…</div>`,actions,null,true);
   const target=$('#proofPages');
   try{
     const images=await paperPages(data,2);
     target.innerHTML=sheetsMarkup(images);
   }catch(e){target.textContent='تعذّر فتح هذه الورقة.';console.error(e)}
 }
+function downloadPdf(file,name){
+  const link=document.createElement('a'),url=URL.createObjectURL(file);
+  link.download=name+'.pdf';link.href=url;
+  (modal.open?modal:document.body).append(link);
+  link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+}
+async function outputCourse(print){
+  const topics=lessons,scale=2.25,images=[];
+  const name='Khattati-Daily-Grade-'+grade()+'-Undated';
+  popup('تجهيز خطة الصف',`<div class="courseProgress">
+    <b>${gradeTitle(grade())}</b>
+    <progress id="courseProgress" aria-label="تجهيز الموضوعات" max="${topics.length}" value="0"></progress>
+    <div role="status" id="courseCount">جارٍ إعداد الأوراق…</div><small id="courseTitle"></small>
+    </div>`,btn('close','x','إلغاء','outline'));
+  const progress=$('#courseProgress'),count=$('#courseCount'),title=$('#courseTitle');
+  const active=()=>modal.open&&progress.isConnected;
+  try{
+    const artwork=await paperArtwork({p:selectedPaper(false),year:false});
+    for(const [i,topic] of topics.entries()){
+      if(!active())return;
+      title.textContent=topic.title;
+      count.textContent='الموضوع '+ar(i+1)+' من '+ar(topics.length);
+      const data=courseData(topic,manualDates);
+      images.push(...await paperPages(data,scale,false,{artwork,offset:images.length,quality:.90}));
+      progress.value=i+1;
+    }
+    if(!active())return;
+    title.textContent='';
+    count.textContent='جارٍ تجهيز '+ar(images.length)+' صفحة…';
+    if(print){await preparePrint(images,active);return}
+    downloadPdf(createPlanPdf(images,scale),name);
+    close();showToast('تم تجهيز خطة الصف · '+ar(images.length)+' صفحة');
+  }catch(e){
+    if(!active())return;
+    console.error(e);
+    popup('تعذّر تجهيز خطة الصف',hint('لم يكتمل الملف. لم تتغيّر الدروس أو المواعيد. أعد المحاولة من المعاينة.'),
+      btn('proof:course','undo','رجوع إلى المعاينة','primary'));
+  }
+}
 let savingPdf=false;
-async function exportPlan(year){
+async function exportPlan(year,print=false){
   if(savingPdf)return;
   if(year&&table.missing){showToast('أكمل جدولة جميع الحصص أولًا');return}
   const data=paperData(year);
-  if(host){await preparePrint(await paperPages(data));return}
   const name=year?'Khattati-Annual-Grade-'+grade():'Khattati-Daily-'+lesson.id;
-  const buttons=[...document.querySelectorAll('[data-a^="pdf:"]')];
+  const buttons=[...document.querySelectorAll('[data-a^="pdf:"],[data-a^="print:"]')];
   const texts=buttons.map(b=>b.innerHTML);
   buttons.forEach(b=>{
     b.disabled=true;
@@ -558,17 +631,12 @@ async function exportPlan(year){
   });
   savingPdf=true;
   try{
-    const file=createPlanPdf(await paperPages(data));
-    const link=document.createElement('a');
-    const url=URL.createObjectURL(file);
-    link.download=name+'.pdf';link.href=url;
-    (modal.open?modal:document.body).append(link);
-    link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),120000);
+    if(host||print){await preparePrint(await paperPages(data));return}
+    downloadPdf(createPlanPdf(await paperPages(data,3,false,{quality:.945})),name);
   }catch(e){
     console.error(e);
-    previewPage(year);
-    error('تعذّر التحميل المباشر. اضغط طباعة واختر حفظ بصيغة PDF.');
+    previewPage(year?'annual':'day');
+    error('تعذّر تجهيز الملف. أعد المحاولة من المعاينة.');
   }finally{
     buttons.forEach((b,i)=>{b.disabled=false;b.innerHTML=texts[i]});
     savingPdf=false;
@@ -755,21 +823,24 @@ function mainAction(a,v,z){
       updateResults();q.focus();break
     }
     case 'session':tab=+v;refresh(true);save();render();break;
-    case 'preview':previewPage(false);break;
-    case 'printYear':if(table.missing){showToast('أكمل جدولة جميع الحصص أولًا');break}previewPage(true);break;
+    case 'preview':previewPage('day');break;
+    case 'course':courseIndex=0;manualDates=false;previewPage('course');break;
+    case 'courseOutput':outputCourse(v==='print');break;
+    case 'proof':previewPage(v);break;
+    case 'printYear':if(table.missing){showToast('أكمل جدولة جميع الحصص أولًا');break}previewPage('annual');break;
     case 'pdf':exportPlan(v==='annual');break;
-    case 'print':paperPages(paperData(+v===1)).then(preparePrint);break;
+    case 'print':exportPlan(v==='annual',true);break;
     case 'zoom':{
       const el=$('#proofPages');
       el.classList.toggle('zoomed');
       modal.querySelector('[data-a="zoom"]').innerHTML=ic('search',17)+(el.classList.contains('zoomed')?'تصغير':'تكبير');break
     }
-    case 'designs':gallery(+v===1);break;
+    case 'designs':gallery(v);break;
     case 'style':{
-      const annual=+z===1;
+      const annual=z==='annual';
       if(!papers.some(p=>p.id===v))break;
       db[annual?'annualPaper':'dailyPaper']=v;
-      save();render();previewPage(annual);break
+      save();previewPage(z);break
     }
     case 'manage':manage=!manage;render();break;
     case 'edit':editPara(v);break;
@@ -830,6 +901,13 @@ document.addEventListener('input',e=>{
   updateResults();
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='manualDates'||e.target.id==='courseTopic'){
+    courseIndex=+$('#courseTopic').value;
+    manualDates=$('#manualDates').checked;
+    previewPage('course');
+    $('#'+e.target.id).focus({preventScroll:true});
+    return;
+  }
   if(e.target.id==='eventType'){
     $('#province').hidden=e.target.value!=='local';
     const name=modal.querySelector('[name=name]');

@@ -26,7 +26,8 @@ class PaperTools extends StatefulWidget {
   final PaperMargins margins;
   final ValueChanged<PaperMargins> onMargins;
   final Future<Uint8List> Function() buildPdf;
-  final Future<bool> Function(String filename, PaperProgress progress)? buildCollection;
+  final Future<bool> Function(String filename, PaperProgress progress, CollectionOptions options)?
+  buildCollection;
   final VoidCallback? onPreview;
   final String? caption;
 
@@ -88,29 +89,55 @@ class _PaperToolsState extends State<PaperTools> {
     if (mounted && value != null) widget.onMargins(value);
   }
 
-  Future<void> exportCollection() async {
+  Future<void> exportCollection({bool printCourse = false}) async {
     if (busy) return;
     final grade = widget.grade;
     final count = widget.topicCount;
     final filename = 'Khattati-$kind-Math-Grade-$grade.pdf';
     final build = widget.buildCollection;
+    var dateFields = !printCourse;
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(widget.annual ? 'تحميل الخطة السنوية كاملة' : 'تحميل خطة المادة كاملة'),
-        content: Text(
-          'الرياضيات / ${gradeName(grade)}\n'
-          '${number(count)} موضوعًا بالترتيب في ملف PDF واحد.'
-          "${widget.annual ? '' : '\n\nتبقى خانات اليوم والتاريخ فارغة للحصتين في جميع أوراق الملف. لن تتغيّر تواريخ الدرس الحالي.'}",
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.download_outlined),
-            label: const Text('حفظ PDF'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            widget.annual
+                ? 'تحميل الخطة السنوية كاملة'
+                : printCourse
+                ? 'طباعة الصف كاملًا'
+                : 'تحميل خطة المادة كاملة',
           ),
-        ],
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('الرياضيات / ${gradeName(grade)}\n${number(count)} موضوعًا بالترتيب في ملف PDF واحد.'),
+              if (!widget.annual) ...[
+                CheckboxListTile(
+                  value: dateFields,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('إظهار خانتَي اليوم والتاريخ للكتابة باليد'),
+                  onChanged: (value) => refresh(() => dateFields = value ?? false),
+                ),
+                Text(
+                  dateFields
+                      ? 'تبقى خانات اليوم والتاريخ فارغة للحصتين. لن تتغيّر تواريخ الدرس الحالي.'
+                      : 'تُطبع الحصتان بدون يوم وتاريخ. تبقى مواعيدك محفوظة.',
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              icon: Icon(printCourse ? Icons.print_outlined : Icons.download_outlined),
+              label: Text(printCourse ? 'طباعة' : 'حفظ PDF'),
+            ),
+          ],
+        ),
       ),
     );
     if (!mounted || accepted != true) return;
@@ -133,8 +160,8 @@ class _PaperToolsState extends State<PaperTools> {
               ? 'تجهيز الصفحة ${number(ready + 1)} من ${number(total)}'
               : 'جارٍ التحقق من صفحات الملف وحفظه';
         });
-      });
-      if (mounted && saved) notice('تم حفظ ملف خطة المادة كاملة.');
+      }, (print: printCourse, dateFields: dateFields));
+      if (mounted && saved && !printCourse) notice('تم حفظ ملف خطة المادة كاملة.');
     });
   }
 
@@ -197,6 +224,13 @@ class _PaperToolsState extends State<PaperTools> {
                   ),
                 ] else ...[
                   option(3, Icons.print_outlined, 'طباعة'),
+                  if (!widget.annual && widget.buildCollection != null)
+                    option(
+                      6,
+                      Icons.library_books_outlined,
+                      'طباعة الصف كاملًا',
+                      '${number(widget.topicCount)} موضوعًا بدون يوم وتاريخ',
+                    ),
                   option(4, Icons.share_outlined, 'مشاركة PDF'),
                   if (widget.onPreview != null) option(5, Icons.fit_screen_outlined, 'الهوامش'),
                   if (widget.annual) option(1, Icons.save_alt, 'حفظ الخطة المعروضة'),
@@ -219,6 +253,8 @@ class _PaperToolsState extends State<PaperTools> {
         await printPaper(share: true);
       case 5:
         await updateMargins();
+      case 6:
+        await exportCollection(printCourse: true);
       case null:
         return;
     }

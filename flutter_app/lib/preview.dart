@@ -62,10 +62,16 @@ class _DailyPreviewState extends State<DailyPreview> {
           grade: widget.sheets.first.lesson.grade,
           topicCount: widget.catalog.inGrade(widget.sheets.first.lesson.grade).length,
           annual: false,
-          buildCollection: (filename, progress) {
+          buildCollection: (filename, progress, options) {
             final settings = DailySettings(widget.catalog, widget.sheets.first.settings.toJson())
               ..margins = margins;
-            return PlanPdf.dailyCollection(settings, widget.catalog, filename, onProgress: progress);
+            return PlanPdf.dailyCollection(
+              settings,
+              widget.catalog,
+              filename,
+              onProgress: progress,
+              options: options,
+            );
           },
           buildPdf: () => PlanPdf.daily(widget.sheets, margins: margins),
           margins: margins,
