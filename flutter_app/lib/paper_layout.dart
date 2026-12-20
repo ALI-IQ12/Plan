@@ -604,8 +604,10 @@ _Band _annualCover(String grade, PaperStyle style) => style.fullWidth
       });
 
 _Band _annualTitle(AnnualPlan plan, PaperStyle style, {required bool full}) => _combine([
-  if (full || style.motif.illustrated) _annualCover(gradeName(plan.grade), style),
-  if (!full && !style.motif.illustrated)
+  // Full-width artwork is painted on every page. Reserve its header before
+  // laying out the table on continuation pages as well.
+  if (full || style.motif.illustrated || style.fullWidth) _annualCover(gradeName(plan.grade), style),
+  if (!full && !style.motif.illustrated && !style.fullWidth)
     _grid([
       _cell(
         'الخطة السنوية لمادة الرياضيات  /  ${gradeName(plan.grade)}',

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -139,6 +140,32 @@ class _PlanHomeState extends State<PlanHome> {
     FocusScope.of(context).unfocus();
     setState(() => tab = value);
     if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  Future<void> openLinkedPlanner(String page) async {
+    FocusScope.of(context).unfocus();
+    final grade = tab == 1 ? annual.grade : daily.lesson.grade;
+    try {
+      await PlanStore.channel.invokeMethod<void>(
+        'planner',
+        jsonEncode({
+          'page': page,
+          'grade': grade,
+          if (daily.lesson.grade == grade) 'lesson': daily.lesson.id,
+          'annual': annual.toJson(),
+          'teacher': daily.teacher,
+          'group': daily.group,
+          'dark': store.dark,
+          'model': daily.style?.name,
+          'dailyPaper': daily.paper.id,
+        }),
+      );
+    } on Exception {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('تعذّر فتح التخطيط المرتبط على هذا الجهاز.')));
+    }
   }
 
   void dailyPreview({bool samples = false, bool content = false}) {
@@ -513,6 +540,26 @@ class _PlanHomeState extends State<PlanHome> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     PlanBanner(annual: tab == 1, grade: tab == 1 ? annual.grade : daily.lesson.grade),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            key: const Key('linked-plan'),
+                            onPressed: () => openLinkedPlanner(tab == 0 ? 'day' : 'annual'),
+                            icon: const Icon(Icons.link, size: 19),
+                            label: Text(tab == 0 ? 'محرّر الخطة المرتبطة' : 'ربط الخطة اليومية'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          key: const Key('iraqi-calendar'),
+                          onPressed: () => openLinkedPlanner('calendar'),
+                          icon: const Icon(Icons.calendar_month, size: 18),
+                          label: const Text('التقويم العراقي'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 14),
                     if (tab == 0) dailyForm() else annualForm(),
                     if (wide) ...[const SizedBox(height: 14), paperTools()],
@@ -782,11 +829,29 @@ class _PlanHomeState extends State<PlanHome> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      textField(
-                        'اسم الفترة',
-                        period.name,
-                        60,
-                        (value) => edit(() => period.name = value, resetAnnual: true),
+                      PlanPicker<String>(
+                        label: 'نوع الفترة',
+                        value: period.type,
+                        icon: Icons.event_outlined,
+                        values: SchoolBreak.types,
+                        onChanged: (value) => edit(() {
+                          period.type = value;
+                          if (period.name.isEmpty || SchoolBreak.types.containsValue(period.name)) {
+                            period.name = value == 'other' ? '' : SchoolBreak.types[value]!;
+                          }
+                        }, resetAnnual: true),
+                      ),
+                      if (period.examKind != null)
+                        const Text('تُخصّص أيام التدريس في الأسبوع السابق للامتحانات للمراجعة.'),
+                      const SizedBox(height: 8),
+                      KeyedSubtree(
+                        key: ValueKey(period.type),
+                        child: textField(
+                          'اسم الفترة',
+                          period.name,
+                          60,
+                          (value) => edit(() => period.name = value, resetAnnual: true),
+                        ),
                       ),
                       const SizedBox(height: 8),
                       PlanPair(

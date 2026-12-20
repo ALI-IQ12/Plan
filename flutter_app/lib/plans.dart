@@ -511,16 +511,37 @@ class DailySettings {
 }
 
 class SchoolBreak {
-  SchoolBreak({this.name = '', this.start, this.end});
+  static const types = {
+    'other': 'عطلة أو فترة أخرى',
+    'midterm': 'امتحانات نصف السنة',
+    'final': 'امتحانات نهاية السنة',
+  };
+  SchoolBreak({this.name = '', this.start, this.end, this.type = 'other'});
   SchoolBreak.fromJson(Map<String, dynamic> raw)
     : name = clipped(raw['name'], 60),
+      type = types.containsKey(raw['type']) ? raw['type'] as String : 'other',
       start = readDate(raw['start']),
       end = readDate(raw['end']);
   String name;
+  String type;
   DateTime? start;
   DateTime? end;
+
+  // Older calendars stored only the name and dates of each period.
+  String? get examKind {
+    if (type == 'midterm' || type == 'final') return type;
+    final text = name.replaceAll(RegExp(r'[\u064B-\u065F\u0640]'), '');
+    if (!RegExp(r'امتحان|اختبار').hasMatch(text)) return null;
+    if (RegExp(r'(?:نصف|منتصف)\s*(?:ال)?(?:سن[هة]|عام)').hasMatch(text)) return 'midterm';
+    if (RegExp(r'نهاي[هة]\s*(?:ال)?(?:سن[هة]|عام)|نهائي').hasMatch(text)) return 'final';
+    return null;
+  }
+
+  String get label => name.trim().isNotEmpty ? name.trim() : types[examKind] ?? 'فترة مستثناة';
+
   Map<String, String> toJson() => {
     'name': name,
+    'type': type,
     'start': start == null ? '' : dateKey(start!),
     'end': end == null ? '' : dateKey(end!),
   };
@@ -615,7 +636,7 @@ class PlanWeek {
   final List<Assignment> items = [];
   final Set<String> breaks = {};
   String get range => first == last ? shortDate(first) : '${shortDate(first)} – ${shortDate(last)}';
-  String get emptyLabel => days > 0 ? 'أيام متاحة للمراجعة والتعويض' : 'لا توجد حصص في هذه الأيام';
+  String get emptyLabel => days > 0 ? 'أيام احتياط للتعويض' : 'لا توجد حصص في هذه الأيام';
 }
 
 class AnnualPlan {
@@ -645,6 +666,7 @@ class AnnualPlan {
       'end': '2027-04-30',
       'breaks': [
         {'start': '2027-01-24', 'end': '2027-02-04', 'name': 'امتحانات وعطلة نصف السنة'},
+        {'start': '2027-04-25', 'end': '2027-04-30', 'name': 'امتحانات نهاية السنة', 'type': 'final'},
       ],
     }),
     catalog,
@@ -666,19 +688,30 @@ class AnnualPlan {
       throw const FormatException('اختر تواريخ تقع ضمن عام دراسي واحد.');
     if (input.days.isEmpty)
       throw const FormatException('اختر يومًا واحدًا على الأقل من أيام تدريس الرياضيات.');
-    final breaks = input.breaks.where((b) => b.start != null || b.end != null || b.name.trim().isNotEmpty);
+    final breaks = input.breaks
+        .where((b) => b.start != null || b.end != null || b.name.trim().isNotEmpty || b.examKind != null)
+        .toList();
+    final exams = <String, DateTime>{};
+    DateTime? finalEnd;
+    const weekLength = Duration(days: 7);
     for (final holiday in breaks) {
       final from = holiday.start, to = holiday.end;
       if (from == null || to == null || to.isBefore(from)) {
         throw const FormatException('أكمل تاريخَي كل عطلة أو فترة امتحان وتأكد من ترتيبهما.');
       }
-      if (to.isBefore(start) || from.isAfter(end)) {
+      final kind = holiday.examKind;
+      final effectiveStart = kind == null ? from : from.subtract(weekLength);
+      if (to.isBefore(start) || effectiveStart.isAfter(end)) {
         throw const FormatException('اختر فترة عطلة أو امتحان تتقاطع مع أيام الدوام.');
       }
+      if (kind == null) continue;
+      if (!exams.containsKey(kind) || from.isBefore(exams[kind]!)) exams[kind] = from;
+      if (kind == 'final' && (finalEnd == null || to.isAfter(finalEnd))) finalEnd = to;
     }
+    final planEnd = finalEnd != null && finalEnd.isBefore(end) ? finalEnd : end;
     final grouped = <DateTime, Map<DateTime, PlanWeek>>{};
     final available = <({DateTime date, PlanWeek week})>[];
-    for (var date = start; !date.isAfter(end); date = date.add(const Duration(days: 1))) {
+    for (var date = start; !date.isAfter(planEnd); date = date.add(const Duration(days: 1))) {
       final weekday = date.weekday % 7;
       final month = grouped.putIfAbsent(DateTime.utc(date.year, date.month), () => {});
       final weekStart = date.subtract(Duration(days: weekday));
@@ -686,12 +719,21 @@ class AnnualPlan {
       week.last = date;
       if (!input.days.contains(weekday)) continue;
       final excluded = breaks.where((b) => !date.isBefore(b.start!) && !date.isAfter(b.end!));
-      if (excluded.isEmpty) {
-        available.add((date: date, week: week));
-        week.days++;
-      } else {
-        week.breaks.addAll(excluded.map((b) => b.name.trim().isEmpty ? 'فترة مستثناة' : b.name.trim()));
+      if (excluded.isNotEmpty) {
+        week.breaks.addAll(excluded.map((b) => b.label));
+        continue;
       }
+      final review = exams.entries.where((e) {
+        final days = e.value.difference(date).inDays;
+        return days > 0 && days <= weekLength.inDays;
+      }).firstOrNull;
+      if (review != null) {
+        week.breaks.add(review.key == 'midterm' ? 'مراجعة نصف السنة' : 'مراجعة نهاية السنة');
+        continue;
+      }
+      if (exams['final'] != null && !date.isBefore(exams['final']!)) continue;
+      available.add((date: date, week: week));
+      week.days++;
     }
     final lessons = catalog.inGrade(input.grade);
     if (available.length < lessons.length) {
@@ -700,13 +742,13 @@ class AnnualPlan {
       );
     }
     for (var i = 0; i < lessons.length; i++) {
-      final slot = available[(2 * i + 1) * available.length ~/ (2 * lessons.length)];
+      final slot = available[lessons.length == 1 ? 0 : i * (available.length - 1) ~/ (lessons.length - 1)];
       slot.week.items.add((lesson: lessons[i], date: slot.date));
     }
     return AnnualPlan(
       input.grade,
       start,
-      end,
+      planEnd,
       grouped.map((m, weeks) => MapEntry(m, weeks.values.toList())),
       available.length,
       lessons.length,

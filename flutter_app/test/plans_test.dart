@@ -56,6 +56,33 @@ void main() {
     }
   });
 
+  test('only teaching days in the seven days before each exam are reserved', () {
+    final input = AnnualSettings({
+      'grade': 6,
+      'start': '2026-09-27',
+      'end': '2027-06-30',
+      'breaks': [
+        {'name': 'امتحان شهري', 'start': '2026-11-02', 'end': '2026-11-02'},
+        {'name': 'امتحانات نصف السنة', 'start': '2027-01-24', 'end': '2027-01-28'},
+        {'name': 'عطلة محلية', 'start': '2027-01-21', 'end': '2027-01-21'},
+        {'type': 'final', 'name': 'الاختبارات', 'start': '2027-06-20', 'end': '2027-06-24'},
+      ],
+    });
+    final saved = AnnualSettings(input.toJson());
+    expect(saved.breaks.last.examKind, 'final');
+    final plan = AnnualPlan.distribute(saved, catalog);
+    final weeks = plan.months.values.expand((v) => v);
+    final reviews = weeks.where((w) => w.breaks.any((b) => b.startsWith('مراجعة')));
+    expect(reviews.map((w) => dateKey(w.first)), ['2027-01-17', '2027-06-13']);
+    expect(reviews.first.breaks, contains('عطلة محلية'));
+    expect(reviews.every((w) => w.days == 0 && w.items.isEmpty), isTrue);
+    expect(dateKey(plan.end), '2027-06-24');
+    final dates = weeks.expand((w) => w.items).map((item) => dateKey(item.date));
+    expect(dates.first, '2026-09-27');
+    expect(dates.last, '2027-06-10');
+    expect(dates, hasLength(80));
+  });
+
   test('full material export includes every topic from the selected grade in order', () {
     for (final grade in catalog.byGrade.keys) {
       final lessons = catalog.inGrade(grade);

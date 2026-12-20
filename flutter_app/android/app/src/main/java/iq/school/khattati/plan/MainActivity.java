@@ -59,6 +59,15 @@ public final class MainActivity extends FlutterActivity {
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL)
             .setMethodCallHandler((call, result) -> {
                 switch (call.method) {
+                    case "planner":
+                        if (!(call.arguments instanceof String) || ((String) call.arguments).length() > MAX_STATE_SIZE) {
+                            result.error("invalid_plan", "Invalid planner settings", null);
+                            return;
+                        }
+                        startActivity(new Intent(this, PlannerActivity.class)
+                            .putExtra(PlannerActivity.CONTEXT, (String) call.arguments));
+                        result.success(null);
+                        break;
                     case "read":
                         result.success(preferences.getString(STATE, null));
                         break;
