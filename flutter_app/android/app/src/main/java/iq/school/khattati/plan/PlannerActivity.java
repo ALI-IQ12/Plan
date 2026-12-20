@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.print.PrintAttributes;
-import android.print.PrintManager;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.webkit.WebResourceRequest;
@@ -20,12 +18,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-/** Private offline workspace. The page has no JavaScript bridge or access to device files. */
+/** Private offline workspace with a fixed local origin and a narrow storage and print bridge. */
 public final class PlannerActivity extends Activity {
     static final String CONTEXT = "planner.settings";
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String START = ORIGIN + "/linked/index.html";
     private WebView planner;
+    private PlannerBridge bridge;
     private byte[] context;
 
     @Override
@@ -60,6 +59,8 @@ public final class PlannerActivity extends Activity {
         web.setJavaScriptEnabled(true);
         web.setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        bridge = new PlannerBridge(this);
+        planner.addJavascriptInterface(bridge, "Khattati");
         planner.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -72,11 +73,6 @@ public final class PlannerActivity extends Activity {
                 String target = request.getUrl().toString();
                 if ((ORIGIN + "/exit").equals(target)) {
                     finish();
-                } else if ((ORIGIN + "/print").equals(target)) {
-                    PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
-                    String name = "خطتي";
-                    if (pm != null) pm.print(name, planner.createPrintDocumentAdapter(name),
-                        new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
                 }
                 return true;
             }
@@ -105,7 +101,8 @@ public final class PlannerActivity extends Activity {
                     data = getAssets().open("flutter_assets/assets" + path);
                 }
                 return new WebResourceResponse(mime, "UTF-8", 200, "OK",
-                    Collections.singletonMap("Cache-Control", "no-store"), data);
+                    Collections.singletonMap("Content-Security-Policy",
+                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'"), data);
             } catch (IOException ignored) {
                 return missing();
             }
@@ -127,7 +124,11 @@ public final class PlannerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (planner != null) planner.destroy();
+        if (planner != null) {
+            planner.removeJavascriptInterface("Khattati");
+            planner.destroy();
+        }
+        if (bridge != null) bridge.cancel();
         super.onDestroy();
     }
 }

@@ -555,7 +555,19 @@ class _PlanHomeState extends State<PlanHome> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    if (tab == 0) dailyForm() else annualForm(),
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(tab),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 190),
+                      tween: Tween(begin: 0, end: 1),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, child) => Transform.translate(
+                        offset: Offset(0, 6 * (1 - value)),
+                        child: Opacity(opacity: value, child: child),
+                      ),
+                      child: tab == 0 ? dailyForm() : annualForm(),
+                    ),
                     if (wide) ...[const SizedBox(height: 14), paperTools()],
                   ],
                 );

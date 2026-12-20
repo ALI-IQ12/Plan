@@ -122,6 +122,26 @@ function reviewWeeks(events){
   }
   return weeks;
 }
+// The standalone browser preview has no Android engine. Keep this portable
+// allocation algorithm in sync with rust/src/lib.rs using the parity test.
+function offlineSlots({days,count,locked,limits}){
+  const latest=[],slots=[];
+  let bound=days.length;
+  for(let n=count-1;n>=0;n--){
+    const pos=locked[n]?days.indexOf(locked[n]):-1;
+    bound=pos<0?bound-1:Math.min(bound-1,pos);
+    latest[n]=bound;
+  }
+  let cursor=0;
+  for(let i=0;i<count;i++){
+    const target=Math.floor(i*(days.length-1)/Math.max(1,count-1));
+    cursor=Math.max(cursor,Math.min(target,latest[i]));
+    while(cursor<days.length && days[cursor]<(locked[i]||limits[i]))cursor++;
+    slots.push(cursor<days.length?cursor:-1);
+    cursor++;
+  }
+  return slots;
+}
 // Sessions have permanent keys. Changes are proposed on copies and taught dates are locked.
 function schedule(lessons,c,done) {
   const out={rows:[],byKey:{},byDay:{},blocked:{},days:[],errors:[],late:[],missing:0,reviews:[],end:c.end};
@@ -148,26 +168,15 @@ function schedule(lessons,c,done) {
       }else if(!finalStart||d<finalStart)out.days.push(d);
     }
   }
-  // Spread spare days through the year. Leave room before each locked date
-  // for all earlier sessions, even when a new holiday changes the spacing.
-  const count=lessons.length*2,latest=[];
-  let bound=out.days.length;
-  for(let n=count-1;n>=0;n--){
-    const fixed=done[lessons[Math.floor(n/2)].id+'-'+(1+n%2)];
-    const pos=fixed?out.days.indexOf(fixed):-1;
-    bound=pos<0?bound-1:Math.min(bound-1,pos);
-    latest[n]=bound;
-  }
-  let cursor=0;
+  const keys=lessons.flatMap(l=>[l.id+'-1',l.id+'-2']);
+  const request={days:out.days,count:keys.length,locked:keys.map(k=>done[k]||''),limits:keys.map(k=>c.limits[k]||'')};
+  const bridge=globalThis.Khattati;
+  const slots=bridge?JSON.parse(bridge.allocate(JSON.stringify(request))):offlineSlots(request);
+  if(slots?.length!==keys.length)throw new Error('Invalid plan allocation');
   for (const l of lessons) for (let i=1;i<=2;i++){
     const key=l.id+'-'+i;
     const taught=done[key],limit=c.limits[key]||'';
-    const min=taught||limit;
-    const n=out.rows.length;
-    const target=Math.floor(n*(out.days.length-1)/(count-1));
-    cursor=Math.max(cursor,Math.min(target,latest[n]));
-    while(cursor<out.days.length && out.days[cursor]<min) cursor++;
-    const day=out.days[cursor++]||'';
+    const day=out.days[slots[out.rows.length]]||'';
     if(taught && day!==taught) out.errors.push('يتعارض التغيير مع '+sessionTitle(i)+' من «'+l.title+'» التي دُرّست في '+fmt(taught)+'.');
     if(!day)out.missing++;
     const row={l,key,i,day,taught:!!taught,limit};

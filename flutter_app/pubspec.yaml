@@ -1,7 +1,7 @@
 name: khattati
 description: خطط تدريس الرياضيات للصفوف الابتدائية
 publish_to: none
-version: 2.7.1+12
+version: 2.8.0+13
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:
@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  ffi: 2.2.0
   pdf: 3.11.3
   printing: 5.14.2
 dev_dependencies:

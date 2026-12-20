@@ -2,7 +2,7 @@
 
 تطبيق Flutter عربي يعمل دون اتصال. يتضمن ٥٠٣ موضوعات للصفوف الابتدائية الستة.
 الخطة اليومية تعرض ترتيب الحصتين وثلاثة نماذج للأوراق. الخطة السنوية توزّع المنهج حسب
-أيام الدوام والعطل. يتاح ٤٧ تصميمًا لكلتا الخطتين، بينها ١٦ تصميمًا بعرض الورقة، ويُحفظ اختيار كل منهما مستقلًا عن نموذج التدريس. ينشئ التطبيق أوراق A4 بصيغة PDF للطباعة أو المشاركة. عند حفظ المادة اليومية كاملة، تُترك خانات اليوم والتاريخ فارغة للحصتين.
+أيام الدوام والعطل. يتاح ٤٧ تصميمًا لكلتا الخطتين، بينها ١٦ تصميمًا بعرض الورقة، ويُحفظ اختيار كل منهما مستقلًا عن نموذج التدريس. ينشئ التطبيق أوراق A4 بصيغة PDF للطباعة أو المشاركة. عند طباعة الصف كاملًا يمكن إخفاء اليوم والتاريخ أو ترك الخانتين فارغتين للكتابة اليدوية.
 يحافظ تصدير الدرس المنفرد على التواريخ المحدّدة.
 
 تعرض «التهيئة» مثالين محلولين، ثم تأتي «أتعلّم» بمثال واحد من أمثلة التطبيق و«أتأكّد» بتمرين مستقل. يحتوي ملف `assets/daily_content.json` على ٣٣٢ مثالًا لفقرة «أتعلّم». تستخدم أوراق التمهيد والمراجعة والاختبار أمثلة من الفصل ذاته.
@@ -19,12 +19,22 @@ bash tool/gallery_thumbnails.sh
 
 ## البناء والاختبار
 
-يتطلب Flutter 3.38.5 وJDK 17 ومكوّنات Android SDK التي يطلبها Flutter.
+تستخدم واجهة Flutter مكتبة Rust عبر FFI لتوزيع الدروس وتجميع أوراق PDF. يبقى المحرّر المرتبط والتقويم ضمن WebView محلي مع جسر JNI إلى المحرّك ذاته. ينشئ Android قاعدة SQLite خاصة باسم khattati.db وينقل الإعدادات وخطط المحرّر إليها عند أول قراءة لكل منهما. تبقى البيانات القديمة دون حذف. يُحفظ كل تحديث في معاملة واحدة وبأجزاء صغيرة حتى يمكن استعادة الخطط الكبيرة.
+
+تستخدم بيئة البناء Linux x86_64 وFlutter 3.38.5 وJDK 17 وRust 1.88 وAndroid NDK 28.2.13676358. ضع مسار NDK في ANDROID_NDK_HOME أو ثبّت هذه النسخة ضمن ANDROID_HOME/ndk. شغّل الخطوات من مجلد flutter_app.
 
 ```sh
+export RUSTUP_TOOLCHAIN=1.88.0
+rustup toolchain install 1.88.0 --profile minimal
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo test --locked --manifest-path rust/Cargo.toml
+cargo build --locked --manifest-path rust/Cargo.toml
+python3 tool/test_native_parity.py
 flutter pub get
 flutter analyze
 flutter test
+KHATTATI_ENGINE="$PWD/rust/target/debug/libkhattati.so" flutter test test/native_engine_test.dart
+bash tool/build_rust_android.sh
 flutter build apk --release
 ```
 

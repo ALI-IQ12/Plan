@@ -1,10 +1,11 @@
 package iq.school.khattati.plan;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 
@@ -55,7 +56,7 @@ public final class MainActivity extends FlutterActivity {
     @Override
     public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
-        SharedPreferences preferences = getSharedPreferences("khattati", MODE_PRIVATE);
+        PlanDatabase storage = PlanDatabase.get(this);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL)
             .setMethodCallHandler((call, result) -> {
                 switch (call.method) {
@@ -69,15 +70,29 @@ public final class MainActivity extends FlutterActivity {
                         result.success(null);
                         break;
                     case "read":
-                        result.success(preferences.getString(STATE, null));
+                        FILE_WORK.execute(() -> {
+                            try {
+                                String old = getSharedPreferences("khattati", MODE_PRIVATE).getString(STATE, null);
+                                String value = storage.read(PlanDatabase.FLUTTER, old);
+                                runOnUiThread(() -> result.success(value));
+                            } catch (RuntimeException e) {
+                                runOnUiThread(() -> result.error("read_failed","Cannot load saved plan",null));
+                            }
+                        });
                         break;
                     case "write":
                         if (!(call.arguments instanceof String) || ((String) call.arguments).length() > MAX_STATE_SIZE) {
                             result.error("invalid_plan", "Invalid Khattati settings", null);
                             return;
                         }
-                        preferences.edit().putString(STATE, (String) call.arguments).apply();
-                        result.success(null);
+                        FILE_WORK.execute(() -> {
+                            try {
+                                storage.write(PlanDatabase.FLUTTER, (String) call.arguments);
+                                runOnUiThread(() -> result.success(null));
+                            } catch (RuntimeException e) {
+                                runOnUiThread(() -> result.error("write_failed","Cannot save plan",null));
+                            }
+                        });
                         break;
                     default:
                         result.notImplemented();
@@ -99,12 +114,14 @@ public final class MainActivity extends FlutterActivity {
                 final int height = call.argument("height");
                 FILE_WORK.execute(() -> encodePage(pixels, width, height, result));
                 break;
+            case "printPdf":
             case "savePdf":
+                boolean print = call.method.equals("printPdf");
                 byte[] bytes = call.argument("bytes");
                 String path = call.argument("path");
                 String name = call.argument("name");
                 Integer pages = call.argument("pages");
-                if (pendingPdf != null || name == null ||
+                if (pendingPdf != null || name == null || (print && path == null) ||
                     (path == null ? bytes == null || bytes.length < 10 : pages == null || pages < 1 || bytes != null)) {
                     result.error("invalid_document", "Invalid PDF or save already active", null);
                     return;
@@ -117,7 +134,10 @@ public final class MainActivity extends FlutterActivity {
                     FILE_WORK.execute(() -> {
                         try {
                             verifyCourse(request.course, pages);
-                            runOnUiThread(() -> chooseDestination(request, name));
+                            runOnUiThread(() -> {
+                                if (print) printCourse(request, name, pages);
+                                else chooseDestination(request, name);
+                            });
                         } catch (RuntimeException | IOException error) {
                             runOnUiThread(() -> failBeforeSave(request, error));
                         }
@@ -126,6 +146,20 @@ public final class MainActivity extends FlutterActivity {
                 break;
             default:
                 result.notImplemented();
+        }
+    }
+
+    private void printCourse(PendingPdf request, String name, int pages) {
+        try {
+            if (isFinishing() || isDestroyed()) throw new IllegalStateException("Activity closed");
+            getSystemService(PrintManager.class).print(name,
+                new FilePrintAdapter(request.course, pages, () -> runOnUiThread(() -> {
+                    pendingPdf = null;
+                    request.reply.success(true);
+                })),
+                new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+        } catch (RuntimeException error) {
+            failBeforeSave(request, error);
         }
     }
 

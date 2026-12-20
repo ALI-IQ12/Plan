@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'native_engine.dart';
+
 const grades = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
 const weekdays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const months = [
@@ -741,8 +743,11 @@ class AnnualPlan {
         'أيام التدريس المتاحة ${number(available.length)}، وعدد الموضوعات ${number(lessons.length)}. مدّد المدة أو أضف أيام تدريس.',
       );
     }
+    final assigned = NativeEngine.distribute([
+      for (final slot in available) dateKey(slot.date),
+    ], lessons.length);
     for (var i = 0; i < lessons.length; i++) {
-      final slot = available[lessons.length == 1 ? 0 : i * (available.length - 1) ~/ (lessons.length - 1)];
+      final slot = available[assigned[i]];
       slot.week.items.add((lesson: lessons[i], date: slot.date));
     }
     return AnnualPlan(

@@ -27,6 +27,7 @@ android {
     buildTypes {
         release {
             signingConfig = null
+            proguardFiles "proguard-rules.pro"
         }
     }
 }

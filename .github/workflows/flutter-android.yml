@@ -47,11 +47,24 @@ jobs:
         with:
           flutter-version: '3.38.5'
           cache: true
+      - name: Test the shared Rust core and offline planner
+        working-directory: flutter_app
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --no-self-update
+          export RUSTUP_TOOLCHAIN=1.88.0
+          echo "RUSTUP_TOOLCHAIN=1.88.0" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo test --locked --manifest-path rust/Cargo.toml
+          cargo build --locked --manifest-path rust/Cargo.toml
+          node tool/test_linked.cjs
+          node tool/test_week_search.cjs
+          python3 tool/test_native_parity.py
       - name: Analyze and test the native screens and print data
         working-directory: flutter_app
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
+          KHATTATI_ENGINE="$PWD/rust/target/debug/libkhattati.so" flutter test test/native_engine_test.dart
           KHATTATI_PRINT_PROOFS="$RUNNER_TEMP/khattati-print-proofs" flutter test
       - name: Keep the A4 print proofs
         uses: actions/upload-artifact@v4
@@ -76,9 +89,12 @@ jobs:
           set +o pipefail
           yes | sdkmanager --licenses > /dev/null
           set -o pipefail
-          sdkmanager "platforms;android-36" "build-tools;35.0.1" emulator platform-tools "system-images;android-35;google_apis;x86_64"
+          sdkmanager "ndk;28.2.13676358" "platforms;android-36" "build-tools;35.0.1" emulator platform-tools "system-images;android-35;google_apis;x86_64"
           printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$ANDROID_HOME" "$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           printf '%s\n' "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Build Rust for all three Android ABIs
+        working-directory: flutter_app
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" bash tool/build_rust_android.sh
       - name: Build the universal Flutter release
         working-directory: flutter_app
         run: |
@@ -98,6 +114,9 @@ jobs:
           unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" | grep -Fx 'lib/arm64-v8a/libflutter.so'
           unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" | grep -Fx 'lib/x86_64/libflutter.so'
           unzip -Z1 "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk" > "$RUNNER_TEMP/entries"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            grep -Fx "lib/$abi/libkhattati.so" "$RUNNER_TEMP/entries"
+          done
           grep -Fx 'assets/flutter_assets/assets/catalog.json' "$RUNNER_TEMP/entries"
           grep -Fx 'assets/flutter_assets/assets/book_talk.json' "$RUNNER_TEMP/entries"
           test "$(grep -c '^assets/flutter_assets/assets/talk/.*[.]webp$' "$RUNNER_TEMP/entries")" -eq 18
@@ -128,6 +147,7 @@ jobs:
           "$signer" sign --ks "$store" --ks-key-alias khattati --ks-pass "file:$password" \
             --out "$apk" "$RUNNER_TEMP/Khattati-Flutter-${{ steps.app.outputs.version }}-unsigned.apk"
           "$signer" verify --verbose --print-certs "$apk"
+          bash flutter_app/tool/probe/build.sh "$store" "$password"
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
           grep -F "package: name='iq.school.khattati.plan.art251' versionCode='${{ steps.app.outputs.build }}' versionName='${{ steps.app.outputs.version }}'" "$RUNNER_TEMP/badging"
       - name: Test the build on Android without network access
@@ -158,6 +178,9 @@ jobs:
           done
           test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1
           bash flutter_app/tool/android_smoke.sh "$RUNNER_TEMP/Khattati-emulator-only.apk" iq.school.khattati.plan.art251
+          adb install "$RUNNER_TEMP/probe.apk"
+          adb shell am instrument -w iq.school.khattati.probe/iq.school.khattati.probe.HybridProbe | tee "$RUNNER_TEMP/hybrid.log"
+          grep -F "hybrid=passed" "$RUNNER_TEMP/hybrid.log"
 
       - name: Keep emulator evidence if offline startup fails
         if: failure()

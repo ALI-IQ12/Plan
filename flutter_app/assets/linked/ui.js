@@ -68,7 +68,13 @@ const rowFor=(l,i)=>table.byKey[l.id+'-'+i];
 const showToast=s=>{const t=$('#toast');t.textContent=s;t.className='show';clearTimeout(toastId);toastId=setTimeout(()=>t.className='',3200)};
 function save(s=''){
   plan.session=tab;
-  try{localStorage.setItem(storeKey,JSON.stringify(db));canSave=true}
+  try{
+    const state=JSON.stringify(db);
+    if(host){
+      if(!window.Khattati.save(state))throw new Error('SQLite write failed');
+    }else localStorage.setItem(storeKey,state);
+    canSave=true;
+  }
   catch{canSave=false;s='التخزين المحلي غير متاح. التعديلات باقية حتى إغلاق الملف.'}
   if(s)showToast(s);
 }
@@ -111,7 +117,13 @@ async function boot(){
     [catalog,content,host,papers]=await Promise.all(['../catalog.json',"lessons.json",'/context.json','papers.json'].map(read));
     art='../planner.webp';figures={};
   }
-  try{db=JSON.parse(localStorage.getItem(storeKey))}catch{}
+  let old='';
+  try{old=localStorage.getItem(storeKey)||''}catch{}
+  if(host){
+    const stored=window.Khattati.restore(old);
+    if(stored==='error'||stored==null)throw new Error('Could not load plans');
+    if(stored)db=JSON.parse(stored);
+  }else if(old){try{db=JSON.parse(old)}catch{}}
 
   if(!db)db={grade:6,teacher:'',group:'',school:'',dark:false,plans:{},ref:preview()?'2026-10-05':''};
   if(host){
@@ -548,7 +560,7 @@ async function preparePrint(images,active=()=>true){
   })));
   if(!active()){releasePrint();return}
   close();
-  if(host)location.href='/print';else window.print();
+  window.print();
 }
 let courseIndex=0,manualDates=false;
 function courseOptions(){
@@ -584,6 +596,17 @@ function downloadPdf(file,name){
   link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),120000);
 }
+// Only the Android bridge receives sheets. Standalone HTML stays offline.
+function nativePrint(images,scale){
+  const engine=window.Khattati;
+  if(!engine.begin(Math.round(paperWidth*scale),Math.round(paperHeight*scale)))throw new Error('Print cache');
+  try{
+    for(const jpeg of images){
+      if(!engine.append(jpeg.slice(jpeg.indexOf(',')+1)))throw new Error('Print page');
+    }
+    if(!engine.finish())throw new Error('Print document');
+  }finally{engine.cancel()}
+}
 async function outputCourse(print){
   const topics=lessons,scale=2.25,images=[];
   const name='Khattati-Daily-Grade-'+grade()+'-Undated';
@@ -596,17 +619,30 @@ async function outputCourse(print){
   const active=()=>modal.open&&progress.isConnected;
   try{
     const artwork=await paperArtwork({p:selectedPaper(false),year:false});
+    let pageCount=0;
+    if(!active())return;
+    if(host&&!window.Khattati.begin(Math.round(paperWidth*scale),Math.round(paperHeight*scale)))throw new Error('Print cache');
     for(const [i,topic] of topics.entries()){
       if(!active())return;
       title.textContent=topic.title;
       count.textContent='الموضوع '+ar(i+1)+' من '+ar(topics.length);
       const data=courseData(topic,manualDates);
-      images.push(...await paperPages(data,scale,false,{artwork,offset:images.length,quality:.90}));
+      const sheets=await paperPages(data,scale,false,{artwork,offset:pageCount,quality:host?undefined:.90});
+      if(!active())return;
+      if(host){
+        for(const jpeg of sheets)if(!window.Khattati.append(jpeg.slice(jpeg.indexOf(',')+1)))throw new Error('Print page');
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }else images.push(...sheets);
+      pageCount+=sheets.length;
       progress.value=i+1;
     }
     if(!active())return;
     title.textContent='';
-    count.textContent='جارٍ تجهيز '+ar(images.length)+' صفحة…';
+    count.textContent='جارٍ تجهيز '+ar(pageCount)+' صفحة…';
+    if(host){
+      if(!window.Khattati.finish())throw new Error('Print document');
+      close();return;
+    }
     if(print){await preparePrint(images,active);return}
     downloadPdf(createPlanPdf(images,scale),name);
     close();showToast('تم تجهيز خطة الصف · '+ar(images.length)+' صفحة');
@@ -615,7 +651,7 @@ async function outputCourse(print){
     console.error(e);
     popup('تعذّر تجهيز خطة الصف',hint('لم يكتمل الملف. لم تتغيّر الدروس أو المواعيد. أعد المحاولة من المعاينة.'),
       btn('proof:course','undo','رجوع إلى المعاينة','primary'));
-  }
+  }finally{if(host&&progress.isConnected)window.Khattati.cancel()}
 }
 let savingPdf=false;
 async function exportPlan(year,print=false){
@@ -631,7 +667,8 @@ async function exportPlan(year,print=false){
   });
   savingPdf=true;
   try{
-    if(host||print){await preparePrint(await paperPages(data));return}
+    if(host){nativePrint(await paperPages(data),3);close();return}
+    if(print){await preparePrint(await paperPages(data));return}
     downloadPdf(createPlanPdf(await paperPages(data,3,false,{quality:.945})),name);
   }catch(e){
     console.error(e);

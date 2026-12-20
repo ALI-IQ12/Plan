@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="iq.school.khattati.probe">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:hasCode="true"/>
+    <instrumentation android:name="iq.school.khattati.probe.HybridProbe"
+        android:targetPackage="iq.school.khattati.plan.art251"/>
+</manifest>

@@ -4,10 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import 'course_writer.dart';
 import 'daily_sheet.dart';
+import 'native_engine.dart';
 import 'paper_layout.dart';
 import 'plans.dart';
 
@@ -42,18 +42,38 @@ class PlanPdf {
   }) async {
     final sheets = DailySheet.build(settings, catalog, allTopics: true);
     final pages = [for (final sheet in sheets) ...PaperLayout.daily(sheet, dateFields: options.dateFields)];
+    return _document(pages, 2.25, (file) async {
+      // Android opens the file directly and replies once the print adapter is done.
+      return await documents.invokeMethod<bool>(options.print ? 'printPdf' : 'savePdf', {
+            'path': file.path,
+            'pages': pages.length,
+            'name': filename,
+          }) ??
+          false;
+    }, onProgress: onProgress);
+  }
+
+  // Stream encoded sheets to an app-private job directory, then let Rust
+  // assemble the PDF off the UI isolate. Never keep all bitmaps in memory.
+  static Future<T> _document<T>(
+    List<PlanPaper> pages,
+    double scale,
+    Future<T> Function(File) consume, {
+    PaperProgress? onProgress,
+  }) async {
     onProgress?.call(0, pages.length);
     final cache = await documents.invokeMethod<String>('cacheDir');
     if (cache == null) throw const FileSystemException('Missing cache');
     final dir = await Directory(cache).createTemp('khattati-');
     final file = File('${dir.path}/course.pdf');
     try {
-      final handle = await file.open(mode: FileMode.write);
+      final handle = NativeEngine.enabled ? null : await file.open(mode: FileMode.write);
+      int width = 0, height = 0;
       try {
-        final writer = CourseWriter(handle);
-        await writer.start(pages.length);
+        final writer = handle == null ? null : CourseWriter(handle);
+        await writer?.start(pages.length);
         for (final (i, page) in pages.indexed) {
-          final image = await page.rasterize(scale: 2.25);
+          final image = await page.rasterize(scale: scale);
           try {
             final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
             if (data == null) throw StateError('Could not render the paper');
@@ -64,31 +84,27 @@ class PlanPdf {
               'height': image.height,
             });
             if (jpeg == null) throw StateError('No encoded artwork');
-            await writer.page(jpeg, image.width, image.height);
+            width = image.width;
+            height = image.height;
+            if (writer != null) {
+              await writer.page(jpeg, width, height);
+            } else {
+              await File('${dir.path}/$i.jpg').writeAsBytes(jpeg);
+            }
           } finally {
             image.dispose();
           }
           onProgress?.call(i + 1, pages.length);
         }
-        await writer.finish();
+        if (writer != null) {
+          await writer.finish();
+        } else {
+          await NativeEngine.assemble(dir.path, width, height, pages.length);
+        }
       } finally {
-        await handle.close();
+        await handle?.close();
       }
-      if (options.print) {
-        // Keep the cached PDF alive for the system print dialog, then release it in finally.
-        return await Printing.layoutPdf(
-          name: filename,
-          format: fullA4,
-          dynamicLayout: false,
-          onLayout: (_) => file.readAsBytes(),
-        );
-      }
-      return await documents.invokeMethod<bool>('savePdf', {
-            'path': file.path,
-            'pages': pages.length,
-            'name': filename,
-          }) ??
-          false;
+      return await consume(file);
     } finally {
       if (await dir.exists()) await dir.delete(recursive: true);
     }
@@ -98,6 +114,9 @@ class PlanPdf {
       await documents.invokeMethod<bool>('savePdf', {'bytes': bytes, 'name': name}) ?? false;
 
   static Future<Uint8List> _make(String title, List<PlanPaper> pages) async {
+    if (NativeEngine.enabled) {
+      return _document(pages, 3.5, (file) => file.readAsBytes());
+    }
     final document = pw.Document(title: title);
     for (final paper in pages) {
       final image = await paper.rasterize(scale: 3.5);

@@ -119,6 +119,7 @@ void main() {
         settings,
         catalog,
         'all.pdf',
+        options: (print: false, dateFields: false),
         onProgress: (ready, total) {
           finished = ready;
           if (ready % 10 == 0) print('$ready/$total');
