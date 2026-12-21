@@ -1,0 +1,67 @@
+name: Verify and publish Khattati 2.8.1
+on:
+  push:
+    branches: [publish/khattati-2.8.1]
+    paths: ['release-transfer/notes.md', '.github/workflows/verify-publish-281.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ALI-IQ12/Plan
+      COMMIT: 09c557537f7f3f02b84a728ab875d92c9058032d
+      BUILD_ID: '50735155310'
+      APK: Khattati-Flutter-2.8.1.apk
+      APK_HASH: 75a22f83c70d3f649bb18cf49f430643e75c4fc490d216a01b343efc78754683
+      CERT: 859a6339c787626272128011327b1c21fdd06a31c6a81698246f1f26d62121da
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: release-transfer
+      - name: Fetch the signed artifact from the verified main branch build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_ID" > build.json
+          jq -e --arg sha "$COMMIT" '.head_sha==$sha and .head_branch=="main" and .event=="workflow_dispatch" and .conclusion=="success"' build.json
+          gh run download "$BUILD_ID" --repo "$GH_REPO" --name Khattati-Flutter-2.8.1-signed --dir signed
+      - name: Verify exact installer, signing certificate and Android package
+        run: |
+          set -euo pipefail
+          cd signed
+          echo "$APK_HASH  $APK" | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1"
+          fi
+          "$tools/apksigner" verify --verbose --print-certs "$APK" > cert.txt
+          grep -Fx "Number of signers: 1" cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" cert.txt
+          unzip -Z1 "$APK" > apk-entries
+          if grep -Ei '[.](html?|js|css)$|assets/flutter_assets/assets/linked/' apk-entries; then exit 1; fi
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            grep -Fx "lib/$abi/libkhattati.so" apk-entries
+          done
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          "$tools/aapt" dump badging "$APK" > meta.txt
+          grep -F "package: name='iq.school.khattati.plan.art251' versionCode='14' versionName='2.8.1'" meta.txt
+      - name: Publish the verified APK on the tested commit and confirm the asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$COMMIT"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v2.8.0
+          echo "$APK_HASH  signed/$APK" | sha256sum -c -
+          gh release create v2.8.1 "signed/$APK" --repo "$GH_REPO" --target "$COMMIT" --latest \
+            --title 'خطتي ٢.٨.١ | واجهة Flutter الأصلية ومعاينة الورقة واختيار نطاق الطباعة' --notes-file release-transfer/notes.md
+          gh api "repos/$GH_REPO/releases/tags/v2.8.1" > published.json
+          jq -e --arg name "$APK" --arg digest "sha256:$APK_HASH" '(.draft == false) and (.prerelease == false) and any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' published.json
