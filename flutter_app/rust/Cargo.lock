@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "khattati"
-version = "2.8.0"
+version = "2.8.1"
 dependencies = [
  "jni",
  "serde_json",

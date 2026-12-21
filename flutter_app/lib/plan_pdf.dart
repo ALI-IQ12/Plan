@@ -53,6 +53,30 @@ class PlanPdf {
     }, onProgress: onProgress);
   }
 
+  static Future<bool> choose(String filename) async =>
+      await documents.invokeMethod<bool>('choosePdf', filename) ?? false;
+  static Future<void> discard() => documents.invokeMethod<void>('discardPdf');
+  static Future<bool> output(
+    List<PlanPaper> pages,
+    String filename, {
+    required bool print,
+    required bool batch,
+    PaperProgress? onProgress,
+  }) {
+    return _document(
+      pages,
+      batch ? 2.25 : 3.0,
+      (file) async =>
+          await documents.invokeMethod<bool>(print ? 'printPdf' : 'writeSelected', {
+            'path': file.path,
+            'pages': pages.length,
+            'name': filename,
+          }) ??
+          false,
+      onProgress: onProgress,
+    );
+  }
+
   // Stream encoded sheets to an app-private job directory, then let Rust
   // assemble the PDF off the UI isolate. Never keep all bitmaps in memory.
   static Future<T> _document<T>(

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
 
 import 'paper_margins.dart';
 
@@ -71,16 +70,7 @@ class _PaperToolsState extends State<PaperTools> {
     return work('جارٍ تجهيز الورقة', () async {
       final pdf = await build();
       if (!mounted) return;
-      if (share) {
-        await Printing.sharePdf(bytes: pdf, filename: filename);
-      } else {
-        await Printing.layoutPdf(
-          name: filename,
-          format: PlanPdf.fullA4,
-          dynamicLayout: false,
-          onLayout: (_) => pdf,
-        );
-      }
+      await PlanPdf.saveFile(pdf, filename);
     });
   }
 
@@ -148,7 +138,7 @@ class _PaperToolsState extends State<PaperTools> {
         try {
           if (await PlanPdf.saveFile(bytes, filename) && mounted) notice('تم حفظ الخطة السنوية.');
         } on MissingPluginException {
-          await Printing.sharePdf(bytes: bytes, filename: filename);
+          await PlanPdf.saveFile(bytes, filename);
         }
         return;
       }
@@ -172,7 +162,7 @@ class _PaperToolsState extends State<PaperTools> {
     try {
       if (await PlanPdf.saveFile(bytes, name) && mounted) notice('تم حفظ الملف');
     } on MissingPluginException {
-      await Printing.sharePdf(bytes: bytes, filename: name);
+      await PlanPdf.saveFile(bytes, name);
     }
   });
 

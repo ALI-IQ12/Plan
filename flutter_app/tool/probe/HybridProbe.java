@@ -49,7 +49,7 @@ public final class HybridProbe extends Instrumentation {
         Object db = method("PlanDatabase", "get", Context.class).invoke(null, getTargetContext());
         Method read = method("PlanDatabase", "read", String.class, String.class);
         Method write = method("PlanDatabase", "write", String.class, String.class);
-        String settings = "{\"dark\":true,\"annual\":{\"grade\":6}}";
+        String settings = "{\"dark\":false,\"annual\":{\"grade\":6}}";
         StringBuilder text = new StringBuilder("{\"plans\":{\"6\":{\"notes\":\"");
         for (int i=0; i<250000; ++i) text.append("خطتي ");
         String plans = text.append("\"}}}").toString();

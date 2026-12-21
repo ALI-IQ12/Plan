@@ -117,6 +117,9 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             grep -Fx "lib/$abi/libkhattati.so" "$RUNNER_TEMP/entries"
           done
+          if grep -Ei '[.](html?|js|css)$|assets/flutter_assets/assets/linked/' "$RUNNER_TEMP/entries"; then
+            echo "Unexpected browser resources in the APK"; exit 1
+          fi
           grep -Fx 'assets/flutter_assets/assets/catalog.json' "$RUNNER_TEMP/entries"
           grep -Fx 'assets/flutter_assets/assets/book_talk.json' "$RUNNER_TEMP/entries"
           test "$(grep -c '^assets/flutter_assets/assets/talk/.*[.]webp$' "$RUNNER_TEMP/entries")" -eq 18
@@ -177,10 +180,21 @@ jobs:
             sleep 3
           done
           test "$(timeout 5 adb shell getprop sys.boot_completed | tr -d "\r")" = 1
-          bash flutter_app/tool/android_smoke.sh "$RUNNER_TEMP/Khattati-emulator-only.apk" iq.school.khattati.plan.art251
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install --no-incremental -r "$RUNNER_TEMP/Khattati-emulator-only.apk"
           adb install "$RUNNER_TEMP/probe.apk"
           adb shell am instrument -w iq.school.khattati.probe/iq.school.khattati.probe.HybridProbe | tee "$RUNNER_TEMP/hybrid.log"
           grep -F "hybrid=passed" "$RUNNER_TEMP/hybrid.log"
+
+          bash flutter_app/tool/android_smoke.sh "$RUNNER_TEMP/Khattati-emulator-only.apk" iq.school.khattati.plan.art251
+      - name: Keep actual Android screen captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: khattati-android-screens
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/khattati-smoke/*.png
 
       - name: Keep emulator evidence if offline startup fails
         if: failure()

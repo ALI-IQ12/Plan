@@ -636,6 +636,7 @@ class PlanWeek {
   DateTime last;
   int days = 0;
   final List<Assignment> items = [];
+  final Map<DateTime, String> sessions = {};
   final Set<String> breaks = {};
   String get range => first == last ? shortDate(first) : '${shortDate(first)} – ${shortDate(last)}';
   String get emptyLabel => days > 0 ? 'أيام احتياط للتعويض' : 'لا توجد حصص في هذه الأيام';

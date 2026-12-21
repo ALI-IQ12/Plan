@@ -1,6 +1,3 @@
-# The editor calls Java via WebView and Rust resolves these names through JNI.
+# JNI and the emulator's instrumented migration probe use these exact names.
 -keep class iq.school.khattati.plan.NativeCore { *; }
--keepclassmembers class iq.school.khattati.plan.PlannerBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
 -keep class iq.school.khattati.plan.PlanDatabase { *; }

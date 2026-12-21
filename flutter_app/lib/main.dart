@@ -13,6 +13,7 @@ import 'paper_tools.dart';
 import 'plan_controls.dart';
 import 'plan_pdf.dart';
 import 'plans.dart';
+import 'workspace.dart';
 import 'preview.dart';
 
 void main() {
@@ -21,7 +22,8 @@ void main() {
 }
 
 class KhattatiApp extends StatelessWidget {
-  const KhattatiApp({super.key});
+  const KhattatiApp({super.key, this.nativeWorkspace = true});
+  final bool nativeWorkspace;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: nightMode,
@@ -34,7 +36,7 @@ class KhattatiApp extends StatelessWidget {
       theme: plannerTheme(false),
       darkTheme: plannerTheme(true),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      home: const _Startup(),
+      home: nativeWorkspace ? const Workspace() : const _Startup(),
     ),
   );
 }

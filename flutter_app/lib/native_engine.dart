@@ -25,16 +25,45 @@ abstract final class NativeEngine {
       >('kh_pdf');
 
   static List<int> distribute(List<String> days, int count) {
+    final slots = allocate(days, List.filled(count, ''), List.filled(count, ''));
+    if (slots.any((i) => i < 0)) throw const FormatException('عدد أيام الدوام غير كافٍ.');
+    return slots;
+  }
+
+  static List<int> allocate(List<String> days, List<String> locked, List<String> limits) {
+    final count = locked.length;
     if (!enabled) {
-      return [for (var i = 0; i < count; i++) count == 1 ? 0 : i * (days.length - 1) ~/ (count - 1)];
+      var bound = days.length, cursor = 0;
+      final latest = List.filled(count, 0);
+      for (var i = count - 1; i >= 0; i--) {
+        final pos = days.indexOf(locked[i]);
+        bound--;
+        if (pos >= 0 && pos < bound) bound = pos;
+        latest[i] = bound;
+      }
+      return List.generate(count, (i) {
+        final target = count <= 1 ? 0 : i * (days.length - 1) ~/ (count - 1);
+        final slot = target < latest[i] ? target : latest[i];
+        if (cursor < slot) cursor = slot;
+        final min = locked[i].isEmpty ? limits[i] : locked[i];
+        while (cursor < days.length && days[cursor].compareTo(min) < 0) {
+          cursor++;
+        }
+        return cursor < days.length ? cursor++ : -1;
+      });
     }
-    final request = jsonEncode({'days': days, 'count': count}).toNativeUtf8();
+    final request = jsonEncode({
+      'days': days,
+      'count': count,
+      'locked': locked,
+      'limits': limits,
+    }).toNativeUtf8();
     try {
       final result = _schedule(request);
       if (result == nullptr) throw const FormatException('تعذّر توزيع مواعيد الخطة.');
       try {
         final slots = (jsonDecode(result.toDartString()) as List).cast<int>();
-        if (slots.length != count || slots.any((i) => i < 0 || i >= days.length))
+        if (slots.length != count || slots.any((i) => i < -1 || i >= days.length))
           throw const FormatException('عدد أيام الدوام غير كافٍ.');
         return slots;
       } finally {

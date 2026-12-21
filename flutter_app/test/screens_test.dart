@@ -10,12 +10,12 @@ void main() {
   late Catalog catalog;
   setUpAll(() async => catalog = await Catalog.load());
 
-  testWidgets('cold start loads both planning destinations and switches them offline', (tester) async {
+  testWidgets('previous Flutter controls remain compatible with saved settings', (tester) async {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(PlanStore.channel, (_) => null);
     addTearDown(() => messenger.setMockMethodCallHandler(PlanStore.channel, null));
 
-    await tester.pumpWidget(const KhattatiApp());
+    await tester.pumpWidget(const KhattatiApp(nativeWorkspace: false));
     // Catalog decoding uses Flutter's background isolate for large assets.
     // Give real I/O time to complete before settling the animated loading screen.
     for (var i = 0; i < 100 && find.byType(PlanHome).evaluate().isEmpty; i++) {

@@ -32,6 +32,9 @@ public final class MainActivity extends FlutterActivity {
     private static final int CREATE_PDF = 26317;
     private static final ExecutorService FILE_WORK = Executors.newSingleThreadExecutor();
     private PendingPdf pendingPdf;
+    private MethodChannel.Result destinationReply;
+    private Uri destination;
+    private static final int SELECT_PDF = 26318;
 
     private static final class PendingPdf {
         final byte[] data;
@@ -60,14 +63,60 @@ public final class MainActivity extends FlutterActivity {
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), CHANNEL)
             .setMethodCallHandler((call, result) -> {
                 switch (call.method) {
-                    case "planner":
-                        if (!(call.arguments instanceof String) || ((String) call.arguments).length() > MAX_STATE_SIZE) {
-                            result.error("invalid_plan", "Invalid planner settings", null);
+                    case "lunarHolidays":
+                        java.util.List<String> bounds = call.arguments();
+                        FILE_WORK.execute(() -> {
+                            java.util.List<String> dates = new java.util.ArrayList<>();
+                            try {
+                                java.time.LocalDate start = java.time.LocalDate.parse(bounds.get(0));
+                                java.time.LocalDate end = java.time.LocalDate.parse(bounds.get(1));
+                                android.icu.util.IslamicCalendar lunar = new android.icu.util.IslamicCalendar(
+                                    android.icu.util.TimeZone.getTimeZone("UTC"));
+                                lunar.setCalculationType(android.icu.util.IslamicCalendar.CalculationType.ISLAMIC_UMALQURA);
+                                for (int i=0; i<372 && !start.isAfter(end); ++i,start=start.plusDays(1)) {
+                                    lunar.setTimeInMillis(start.toEpochDay() * 86400000L);
+                                    int key = (lunar.get(android.icu.util.Calendar.MONTH)+1)*100
+                                            + lunar.get(android.icu.util.Calendar.DAY_OF_MONTH);
+                                    String title;
+                                    int length = 1;
+                                    switch (key) {
+                                        case 1001: title="عيد الفطر"; length=3; break;
+                                        case 1210: title="عيد الأضحى"; length=4; break;
+                                        case 1218: title="عيد الغدير"; break;
+                                        case 101: title="رأس السنة الهجرية"; break;
+                                        case 110: title="يوم عاشوراء"; break;
+                                        case 312: title="المولد النبوي الشريف"; break;
+                                        default: continue;
+                                    }
+                                    dates.add(start + "|" + start.plusDays(length-1) + "|" + title);
+                                }
+                            } catch (RuntimeException ignored) { dates.clear(); }
+                            runOnUiThread(() -> result.success(dates));
+                        });
+                        break;
+                    case "readWorkspace":
+                        FILE_WORK.execute(() -> {
+                            try {
+                                String data = storage.read(PlanDatabase.LINKED, null);
+                                runOnUiThread(() -> result.success(data));
+                            } catch (RuntimeException error) {
+                                runOnUiThread(() -> result.error("read_failed", "Cannot open plans", null));
+                            }
+                        });
+                        break;
+                    case "writeWorkspace":
+                        if (!(call.arguments instanceof String) || ((String) call.arguments).length() > 16777216) {
+                            result.error("invalid_plan", "Invalid workspace", null);
                             return;
                         }
-                        startActivity(new Intent(this, PlannerActivity.class)
-                            .putExtra(PlannerActivity.CONTEXT, (String) call.arguments));
-                        result.success(null);
+                        FILE_WORK.execute(() -> {
+                            try {
+                                storage.write(PlanDatabase.LINKED, (String) call.arguments);
+                                runOnUiThread(() -> result.success(null));
+                            } catch (RuntimeException error) {
+                                runOnUiThread(() -> result.error("write_failed", "Cannot save plans", null));
+                            }
+                        });
                         break;
                     case "read":
                         FILE_WORK.execute(() -> {
@@ -105,6 +154,27 @@ public final class MainActivity extends FlutterActivity {
 
     private void handleDocument(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
+            case "choosePdf":
+                if (destinationReply != null || destination != null || pendingPdf != null) {
+                    result.error("busy", "Another document is active", null);
+                    return;
+                }
+                destinationReply = result;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                        .putExtra(Intent.EXTRA_TITLE, (String)call.arguments), SELECT_PDF);
+                } catch (RuntimeException error) {
+                    destinationReply = null;
+                    result.error("picker_failed", "Cannot select folder", null);
+                }
+                break;
+            case "discardPdf":
+                Uri unused = destination;
+                destination = null;
+                if (unused != null) FILE_WORK.execute(() -> discardEmpty(unused));
+                result.success(null);
+                break;
             case "cacheDir":
                 result.success(getCacheDir().getAbsolutePath());
                 break;
@@ -114,9 +184,15 @@ public final class MainActivity extends FlutterActivity {
                 final int height = call.argument("height");
                 FILE_WORK.execute(() -> encodePage(pixels, width, height, result));
                 break;
+            case "writeSelected":
             case "printPdf":
             case "savePdf":
                 boolean print = call.method.equals("printPdf");
+                boolean selected = call.method.equals("writeSelected");
+                if (selected && destination == null) {
+                    result.error("missing_destination","Choose a file first",null);
+                    return;
+                }
                 byte[] bytes = call.argument("bytes");
                 String path = call.argument("path");
                 String name = call.argument("name");
@@ -128,7 +204,20 @@ public final class MainActivity extends FlutterActivity {
                 }
                 PendingPdf request = new PendingPdf(bytes, path == null ? null : new File(path), result);
                 pendingPdf = request;
-                if (path == null) {
+                if (selected) {
+                    Uri target = destination;
+                    FILE_WORK.execute(() -> {
+                        try {
+                            if (request.course != null) verifyCourse(request.course, pages);
+                            writePdf(target, request);
+                        } catch (RuntimeException | IOException error) {
+                            discardEmpty(target);
+                            runOnUiThread(() -> failBeforeSave(request, error));
+                        }
+                    });
+                    destination = null;
+                    pendingPdf = null;
+                } else if (path == null) {
                     chooseDestination(request, name);
                 } else {
                     FILE_WORK.execute(() -> {
@@ -251,6 +340,13 @@ public final class MainActivity extends FlutterActivity {
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SELECT_PDF && destinationReply != null) {
+            MethodChannel.Result reply = destinationReply;
+            destinationReply = null;
+            destination = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            reply.success(destination != null);
+            return;
+        }
         if (requestCode != CREATE_PDF || pendingPdf == null) {
             return;
         }
@@ -262,6 +358,12 @@ public final class MainActivity extends FlutterActivity {
             return;
         }
         FILE_WORK.execute(() -> writePdf(uri, request));
+    }
+
+    private void discardEmpty(Uri uri) {
+        try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (fd != null && fd.getStatSize() == 0) DocumentsContract.deleteDocument(getContentResolver(), uri);
+        } catch (IOException | RuntimeException ignored) { }
     }
 
     private void writePdf(Uri uri, PendingPdf request) {

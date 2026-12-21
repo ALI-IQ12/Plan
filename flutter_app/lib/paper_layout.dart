@@ -191,6 +191,7 @@ class PaperLayout {
     PaperMargins? margins,
     PaperStyle? paper,
     bool dateFields = true,
+    List<({String id, int session, Entry item})>? edited,
   }) {
     final area = _PaperArea(margins ?? sheet.settings.margins);
     final style = paper ?? sheet.settings.paper;
@@ -205,6 +206,54 @@ class PaperLayout {
       _Band section(String value) => _section(value, style, compact: compact);
       _Band step(Entry item, {bool label = true, bool example = false}) =>
           _step(item, label: label, example: example, color: color, compact: compact);
+      if (edited != null) {
+        final output = <_Band>[];
+        for (final n in [1, 2]) {
+          final items = edited.where((p) => p.session == n).toList();
+          final head = [_session(sheet, style, second: n == 2, dateFields: dateFields)];
+          if (n == 1 &&
+              items.take(4).map((p) => p.id).join(',') == 'goal,idea,materials,words' &&
+              items.take(4).every((p) => p.item.text.length < 250)) {
+            head.addAll([
+              _pair(items[0].item, items[2].item, style),
+              _pair(items[1].item, items[3].item, style),
+            ]);
+            items.removeRange(0, 4);
+          }
+          output.add(_combine(head));
+          bool phase = false;
+          for (final part in items) {
+            final parts = <_Band>[];
+            final single = const {'warm': '١', 'assess': '٤', 'extend': '٥'}[part.id];
+            if (single != null) parts.add(section('$single   ${part.item.label}'));
+            if (!phase &&
+                (n == 1
+                    ? const ['learn', 'example', 'check', 'talk', 'reteach', 'home'].contains(part.id)
+                    : single == null)) {
+              parts.add(section(n == 1 ? '٢   التدريس (الشرح والتفسير)' : '٣   التدريب'));
+              phase = true;
+            }
+            final example = const ['example', 'ex1', 'ex2'].contains(part.id);
+            void append(Entry item) {
+              final band = step(item, label: single == null, example: example);
+              if (band.height > 400 && item.text.length > 1) {
+                final split = item.text.characters.length ~/ 2;
+                if (split > 0) {
+                  append(entry(item.label, item.text.characters.take(split).toString(), page: item.page));
+                  append(entry(item.label, item.text.characters.skip(split).toString(), page: item.page));
+                  return;
+                }
+              }
+              parts.add(band);
+              output.add(_combine(parts.toList()));
+              parts.clear();
+            }
+
+            append(part.item);
+          }
+        }
+        return output;
+      }
       return [
         _combine([_session(sheet, style, second: false, dateFields: dateFields), ...foundations]),
         _combine([
@@ -670,7 +719,7 @@ _Band _week(String month, PlanWeek week, int index, PaperStyle style, {required 
   final shading = index.isOdd ? Color(style.light) : Colors.white;
   final detail = [
     for (final entry in week.items)
-      '${entry.lesson.title}  /  ${entry.lesson.chapterName}  /  ${shortDate(entry.date)}',
+      '${entry.lesson.title}  /  ${entry.lesson.chapterName}  /  ${week.sessions[entry.date] ?? ''}${shortDate(entry.date)}',
     ...week.breaks,
     if (week.items.isEmpty && week.breaks.isEmpty) week.emptyLabel,
   ].join('\n');
