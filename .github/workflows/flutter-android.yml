@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 40
     outputs:
       version: ${{ steps.app.outputs.version }}
+      build: ${{ steps.app.outputs.build }}
     steps:
       - uses: actions/checkout@v4
       - name: Read the Android version
