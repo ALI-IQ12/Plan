@@ -416,6 +416,8 @@ class Lesson {
   String get id => text('id');
   String get title => text('title');
   String get kind => text('kind');
+  bool get singleSession => const {'تمهيد', 'مراجعة الفصل', 'اختبار الفصل'}.contains(kind);
+  List<int> get sessions => singleSession ? const [1] : const [1, 2];
   String get chapterName => text('chapterName');
   int get grade => data['grade'] as int;
   int get chapter => data['chapter'] as int;
@@ -652,12 +654,14 @@ class AnnualPlan {
     this.count,
     this.sample, {
     this.teacher = "",
+    this.pending = const [],
   });
   final String teacher;
   final int grade;
   final DateTime start;
   final DateTime end;
   final Map<DateTime, List<PlanWeek>> months;
+  final List<Lesson> pending;
   final int available;
   final int count;
   final bool sample;

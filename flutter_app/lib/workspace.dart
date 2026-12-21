@@ -14,7 +14,7 @@ part 'workspace_calendar.dart';
 part 'workspace_forms.dart';
 part 'workspace_print.dart';
 
-const _teal = Color(0xff067769), _blue = Color(0xff14577e), _white = Colors.white;
+const _teal = Color(0xff067769), _white = Colors.white;
 const _gap = SizedBox(height: 12), _space = SizedBox(width: 8);
 const _tabs = ['الخطة اليومية', 'الخطة السنوية', 'التقويم العراقي'];
 const _calendar = Icons.calendar_month_outlined;
@@ -34,7 +34,19 @@ class _WorkspaceState extends State<Workspace> {
   WorkspaceData get m => data!;
   String? issue;
   bool busy = false, manage = false, allEvents = false, onlySaved = false;
-  int page = 0;
+  int page = 0, dayIndex = 0, yearIndex = 0;
+  bool editing = false, onSheet = false;
+  List<PlanPaper>? cachedYear;
+  Schedule? cachedSchedule;
+  PaperStyle? cachedStyle;
+  String? cachedTeacher;
+  void switchCalendar(bool annual) {
+    update(() {
+      m.activate(annual);
+      selectLessonDate();
+    });
+  }
+
   String query = '', filter = 'الكل';
   int chapter = 0;
   late DateTime selected, month;
@@ -127,7 +139,10 @@ class _WorkspaceState extends State<Workspace> {
     FocusScope.of(context).unfocus();
     resetSearch();
     update(() {
+      if (next != 2) m.activate(next == 1);
       page = next;
+      editing = false;
+      onSheet = false;
       manage = false;
       allEvents = false;
       if (next == 2) {
@@ -144,6 +159,8 @@ class _WorkspaceState extends State<Workspace> {
   void grade(int grade) {
     change(() {
       m.changeGrade(grade);
+      dayIndex = yearIndex = 0;
+      editing = false;
       resetSearch();
       selectLessonDate();
       manage = false;
@@ -151,6 +168,11 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void openLesson(Lesson lesson, [int session = 1]) {
+    if (m.annualScope) {
+      when(m.slot(lesson, session));
+      return;
+    }
+    dayIndex = 0;
     change(() {
       m.plan['lesson'] = lesson.id;
       m.session = session;
@@ -308,7 +330,7 @@ class _WorkspaceState extends State<Workspace> {
       Icon(symbol, size: 19, color: accent),
       const SizedBox(width: 6),
       Expanded(child: fit(label, size: 16, weight: 7)),
-      if (end != null) end,
+      if (end != null) ...[_space, end],
     ],
   );
   Widget card(List<Widget> children, {double padding = 14, double radius = 18, Color? fill}) => Container(
@@ -510,28 +532,7 @@ class _WorkspaceState extends State<Workspace> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (page != 2) ...[
-                                  duo(
-                                    btn(
-                                      'حفظ ${_tabs[page]} PDF',
-                                      () => chooseOutput(page == 1, false),
-                                      key: Key('save-$page'),
-                                      symbol: Icons.file_download_outlined,
-                                      solid: true,
-                                      pad: 6,
-                                    ),
-                                    btn(
-                                      page == 0 ? 'طباعة اليومية' : 'طباعة السنوية',
-                                      () => chooseOutput(page == 1, true),
-                                      key: Key('print-$page'),
-                                      symbol: _print,
-                                      solid: true,
-                                      fill: _blue,
-                                      pad: 6,
-                                    ),
-                                  ),
-                                  _gap,
-                                ],
+                                if (page != 2) ...[duo(outputButton(false), outputButton(true)), _gap],
                                 TweenAnimationBuilder<double>(
                                   key: ValueKey(page),
                                   duration: Duration(

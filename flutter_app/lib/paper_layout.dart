@@ -8,6 +8,8 @@ import 'paper_art.dart';
 import 'illustrations.dart';
 import 'plans.dart';
 
+part 'annual_table.dart';
+
 const a4 = Size(595.28, 841.89);
 const paperFontFallback = ['NotoArabic', 'KhattatiRoboto', 'KhattatiSymbols'];
 const _ink = Color(0xff222321);
@@ -45,7 +47,8 @@ class _PaperArea {
 }
 
 class PlanPaper {
-  const PlanPaper._(this.title, this._bands, this.page, this.style, this._area);
+  const PlanPaper._(this.title, this._bands, this.page, this.style, this._area, [this.lessonIds = const {}]);
+  final Set<String> lessonIds;
   final String title;
   final List<_Band> _bands;
   final int page;
@@ -208,7 +211,7 @@ class PaperLayout {
           _step(item, label: label, example: example, color: color, compact: compact);
       if (edited != null) {
         final output = <_Band>[];
-        for (final n in [1, 2]) {
+        for (final n in sheet.lesson.sessions) {
           final items = edited.where((p) => p.session == n).toList();
           final head = [_session(sheet, style, second: n == 2, dateFields: dateFields)];
           if (n == 1 &&
@@ -221,7 +224,7 @@ class PaperLayout {
             items.removeRange(0, 4);
           }
           output.add(_combine(head));
-          bool phase = false;
+          bool phase = false, training = false;
           for (final part in items) {
             final parts = <_Band>[];
             final single = const {'warm': '١', 'assess': '٤', 'extend': '٥'}[part.id];
@@ -232,6 +235,12 @@ class PaperLayout {
                     : single == null)) {
               parts.add(section(n == 1 ? '٢   التدريس (الشرح والتفسير)' : '٣   التدريب'));
               phase = true;
+            }
+            if (sheet.lesson.singleSession &&
+                !training &&
+                const ['review', 'recover', 'solve', 'think'].contains(part.id)) {
+              parts.add(section('٣   التدريب'));
+              training = true;
             }
             final example = const ['example', 'ex1', 'ex2'].contains(part.id);
             void append(Entry item) {
@@ -268,7 +277,7 @@ class PaperLayout {
         ]),
         for (final item in sheet.teaching.skip(2)) step(item),
         _combine([
-          _session(sheet, style, second: true, dateFields: dateFields),
+          if (!sheet.lesson.singleSession) _session(sheet, style, second: true, dateFields: dateFields),
           section('٣   التدريب'),
           step(sheet.practice.first),
         ]),
@@ -300,33 +309,7 @@ class PaperLayout {
     bool firstOnly = false,
   }) {
     final area = _PaperArea(margins);
-    final title = _annualTitle(plan, style, full: true);
-    final next = _annualTitle(plan, style, full: false);
-
-    final result = <PlanPaper>[];
-    var bands = <_Band>[title];
-    var height = title.height;
-    void finish() {
-      result.add(PlanPaper._('الخطة السنوية', bands, result.length + 1, style, area));
-      bands = [next];
-      height = next.height;
-    }
-
-    for (final month in plan.months.entries) {
-      final caption = '${months[month.key.month - 1]} ${number(month.key.year)}';
-      for (final (i, week) in month.value.indexed) {
-        var row = _week(caption, week, i, style, labelMonth: i == 0 || bands.length == 1);
-        if (height + row.height > area.layoutHeight - _bottom(style)) {
-          finish();
-          if (firstOnly) return result;
-          row = _week(caption, week, i, style, labelMonth: true);
-        }
-        bands.add(row);
-        height += row.height;
-      }
-    }
-    result.add(PlanPaper._('الخطة السنوية', bands, result.length + 1, style, area));
-    return result;
+    return _annualPages(plan, style, area, firstOnly);
   }
 
   static PlanPaper annualSample(PaperStyle style) {
@@ -460,7 +443,11 @@ _Band _session(DailySheet sheet, PaperStyle style, {required bool second, requir
     if (dateFields) stamp == null ? '' : fullDate(stamp),
     '${gradeName(sheet.lesson.grade)}  /  ${sheet.settings.group.isEmpty ? 'ــــ' : sheet.settings.group}',
     chapter,
-    second ? 'الحصة الثانية' : 'الحصة الأولى',
+    sheet.lesson.singleSession
+        ? 'حصة واحدة'
+        : second
+        ? 'الحصة الثانية'
+        : 'الحصة الأولى',
   ];
   final labels = [
     if (dateFields) ...['اليوم', 'التاريخ'],
@@ -669,41 +656,6 @@ _Band _annualCover(String grade, PaperStyle style) => style.fullWidth
         );
       });
 
-_Band _annualTitle(AnnualPlan plan, PaperStyle style, {required bool full}) => _combine([
-  // Full-width artwork is painted on every page. Reserve its header before
-  // laying out the table on continuation pages as well.
-  if (full || style.motif.illustrated || style.fullWidth) _annualCover(gradeName(plan.grade), style),
-  if (!full && !style.motif.illustrated && !style.fullWidth)
-    _grid([
-      _cell(
-        'الخطة السنوية لمادة الرياضيات  /  ${gradeName(plan.grade)}',
-        a4.width,
-        Color(style.light),
-        bold: true,
-      ),
-    ], line: Color(style.line)),
-  if (plan.teacher.isNotEmpty)
-    _grid(
-      [_cell('المعلّم   /   ${plan.teacher}', a4.width, Color(style.light), bold: true)],
-      line: Color(style.line),
-      color: Color(style.main),
-    ),
-  if (full)
-    _grid([
-      _cell('بداية الدوام  /  ${fullDate(plan.start)}', a4.width / 2, Colors.white, bold: true),
-      _cell('نهاية الدوام  /  ${fullDate(plan.end)}', a4.width / 2, Colors.white, bold: true),
-    ], line: Color(style.line)),
-  if (full)
-    _grid([
-      _cell(
-        '${number(plan.count)} موضوعًا على ${number(plan.available)} يومًا متاحًا${plan.sample ? '   /   مثال بتواريخ افتراضية' : ''}',
-        a4.width,
-        Color(style.light),
-      ),
-    ], line: Color(style.line)),
-  _annualColumns(style),
-]);
-
 _Band _annualColumns(PaperStyle style) => _grid(
   [
     _cell('الشهر', 101, Color(style.main), bold: true),
@@ -714,26 +666,6 @@ _Band _annualColumns(PaperStyle style) => _grid(
   line: Color(style.main),
   minimum: 25,
 );
-
-_Band _week(String month, PlanWeek week, int index, PaperStyle style, {required bool labelMonth}) {
-  final shading = index.isOdd ? Color(style.light) : Colors.white;
-  final detail = [
-    for (final entry in week.items)
-      '${entry.lesson.title}  /  ${entry.lesson.chapterName}  /  ${week.sessions[entry.date] ?? ''}${shortDate(entry.date)}',
-    ...week.breaks,
-    if (week.items.isEmpty && week.breaks.isEmpty) week.emptyLabel,
-  ].join('\n');
-  return _grid(
-    [
-      _cell(labelMonth ? month : '', 101, Color(style.fill), bold: true),
-      _cell('الأسبوع ${grades[index]}\n${week.range}', 117, shading, bold: true),
-      _cell(detail, a4.width - 218, shading),
-    ],
-    color: Color(style.deep),
-    line: labelMonth ? Color(style.accent) : Color(style.line),
-    minimum: 30,
-  );
-}
 
 _Cell _cell(String text, double width, Color background, {bool bold = false}) =>
     (text: text, width: width, background: background, bold: bold);

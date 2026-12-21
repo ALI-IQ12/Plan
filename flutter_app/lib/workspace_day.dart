@@ -7,8 +7,8 @@ extension _Day on _WorkspaceState {
   ].join(' · ');
   Widget dailyView() {
     final side = [miniCalendar(), if (table.rows.any((r) => r.late(m.today))) lateCard()];
-    if (width > 860) return pairColumns(list([hero(), editor()]), list([dates(), ...side]));
-    return list([hero(), dates(), editor(), ...side]);
+    if (width > 860) return pairColumns(list([hero(), paperPanel(false)]), list([dates(), ...side]));
+    return list([hero(), dates(), paperPanel(false), ...side]);
   }
 
   Widget hero() {
@@ -167,7 +167,7 @@ extension _Day on _WorkspaceState {
                               if (focus != null)
                                 fit(
                                   '${stamp == m.today
-                                      ? (m.db['ref'] == null || m.db['ref'] == '' ? 'حصة اليوم' : 'حصة المتابعة')
+                                      ? (m.plan['ref'] == null || m.plan['ref'] == '' ? 'حصة اليوم' : 'حصة المتابعة')
                                       : focus.late(m.today)
                                       ? 'حصة متأخرة'
                                       : 'الحصة القادمة'} · ${focus.label}',
@@ -210,15 +210,7 @@ extension _Day on _WorkspaceState {
     title(
       'مواعيد الدرس',
       _calendar,
-      btn(
-        'مرتبط بالسنوية',
-        () => navigate(1),
-        symbol: Icons.link,
-        h: 28,
-        size: 11,
-        color: accent,
-        fill: soft,
-      ),
+      btn('ضبط اليومية', settings, symbol: Icons.tune, h: 28, size: 11, color: accent, fill: soft),
     ),
     const SizedBox(height: 10),
     tap(
@@ -241,7 +233,8 @@ extension _Day on _WorkspaceState {
       pad: const EdgeInsets.symmetric(horizontal: 10),
     ),
     const SizedBox(height: 10),
-    duo(sessionCard(1), sessionCard(2)),
+    if (m.lesson.singleSession) sessionCard(1) else duo(sessionCard(1), sessionCard(2)),
+    if (table.missing > 0) shortage(),
     if (width > 860) ...[_gap, progress()],
   ], padding: 12);
   Widget sessionCard(int i) {
@@ -291,7 +284,7 @@ extension _Day on _WorkspaceState {
   }
 
   Widget progress() {
-    final n = m.done.length, t = table.rows.length;
+    final n = table.rows.where((r) => r.taught).length, t = table.rows.length;
     return list([
       Row(
         children: [
@@ -316,7 +309,7 @@ extension _Day on _WorkspaceState {
     final r = m.slot(m.lesson, m.session == 2 ? 2 : 1);
     final hidden = all.where((p) => p.hidden).length;
     return card([
-      title('محرّر الخطة اليومية', Icons.edit_note_rounded),
+      paperHeading(false),
       _gap,
       duo(
         btn('معاينة الدرس', () => preview(false), symbol: Icons.visibility_outlined, pad: 6),
@@ -329,7 +322,7 @@ extension _Day on _WorkspaceState {
         ),
         child: Row(
           children: [
-            for (final i in [1, 2, 0])
+            for (final i in m.lesson.singleSession ? const [1] : const [1, 2, 0])
               Expanded(
                 flex: i == 0 ? 4 : 8,
                 child: tap(
@@ -342,7 +335,7 @@ extension _Day on _WorkspaceState {
                       ),
                     ),
                     child: fit(
-                      i == 0 ? 'الكل' : sessionLabel(i),
+                      i == 0 ? 'الكل' : m.slot(m.lesson, i).label,
                       size: 11.5,
                       weight: m.session == i ? 7 : 5,
                       color: m.session == i ? accent : muted,
@@ -367,7 +360,9 @@ extension _Day on _WorkspaceState {
       ),
       if (manage)
         txt(
-          'استخدم السهمين لترتيب الفقرات، والعين لإظهار الفقرة أو إخفائها. يمكنك نقلها إلى الحصة الأخرى عند تعديلها.',
+          m.lesson.singleSession
+              ? 'استخدم السهمين لترتيب الفقرات، والعين لإظهار الفقرة أو إخفائها.'
+              : 'استخدم السهمين لترتيب الفقرات، والعين لإظهار الفقرة أو إخفائها. يمكنك نقلها إلى الحصة الأخرى عند تعديلها.',
           color: muted,
         ),
       if (m.session != 0) ...[
@@ -399,7 +394,7 @@ extension _Day on _WorkspaceState {
           ),
         ),
       ],
-      for (final i in [1, 2])
+      for (final i in m.lesson.sessions)
         if (m.session == i || m.session == 0) ...[
           if (m.session == 0)
             Padding(
@@ -424,7 +419,7 @@ extension _Day on _WorkspaceState {
               : () async {
                   if (await confirm(
                     'استعادة الأصل',
-                    'تُستعاد فقرات الحصتين في هذا الدرس وتُحذف التعديلات والإضافات الخاصة به.',
+                    'تُستعاد فقرات هذا الدرس وتُحذف التعديلات والإضافات الخاصة به.',
                   ))
                     change(() => m.edits.remove(m.lesson.id));
                 },
@@ -444,14 +439,21 @@ extension _Day on _WorkspaceState {
     final head = parts
         .where((p) => i == 2 || ['learn', 'example', 'check', 'talk', 'reteach', 'home'].contains(p.id))
         .firstOrNull;
+    final training = m.lesson.singleSession
+        ? parts.where((p) => const ['review', 'recover', 'solve', 'think'].contains(p.id)).firstOrNull
+        : null;
     final result = <Widget>[];
     for (final (idx, p) in parts.indexed) {
-      if (head == p)
+      if (head == p || training == p)
         result.add(
           Container(
             color: soft,
             padding: const EdgeInsets.all(9),
-            child: txt(i == 1 ? 'التدريس (الشرح والتفسير)' : 'التدريب', color: accent, weight: 7),
+            child: txt(
+              i == 1 && training != p ? 'التدريس (الشرح والتفسير)' : 'التدريب',
+              color: accent,
+              weight: 7,
+            ),
           ),
         );
       void move(int j) {

@@ -84,7 +84,7 @@ class Period {
   final DateTime? date;
   final bool taught;
   String get key => '${lesson.id}-$session';
-  String get label => sessionLabel(session);
+  String get label => lesson.singleSession ? 'حصة واحدة' : sessionLabel(session);
   bool late(DateTime day) => !taught && date != null && date!.isBefore(day);
 }
 
@@ -131,29 +131,71 @@ class Schedule {
       }
       if (!excluded) days.add(d);
     }
-    final keys = [
-      for (final l in lessons)
-        for (final s in [1, 2]) '${l.id}-$s',
-    ];
     final limits = readMap(config['limits']);
+    final pinned = (config['pinned'] as List? ?? []).whereType<String>().toSet();
+    final pairs = <String>{};
+    final candidates = <String>[];
+    final count = lessons.fold(0, (n, l) => n + l.sessions.length);
+    for (final l in lessons.where((l) => !l.singleSession)) {
+      final id = l.id, first = done['$id-1'], second = done['$id-2'];
+      if (first != null || second != null) {
+        if (first == second ||
+            (pinned.contains(id) && (first == null || second == null) && limits['$id-2'] == null)) {
+          pairs.add(id);
+        }
+      } else if (limits['$id-2'] == null) {
+        candidates.add(id);
+      }
+    }
+    // Preserve accepted double periods when the teacher marks one complete.
+    if (config['pair'] == true) {
+      final need = (count - days.length - pairs.length).clamp(0, candidates.length);
+      final reused = candidates.where(pinned.contains).take(need).toList();
+      pairs.addAll(reused);
+      candidates.removeWhere(pairs.contains);
+      final remaining = need - reused.length;
+      for (var i = 0; i < remaining; i++) {
+        pairs.add(candidates[((i + .5) * candidates.length / remaining).floor()]);
+      }
+    }
+    final groups = <List<({Lesson lesson, int session, String key})>>[];
+    for (final l in lessons) {
+      for (final n in l.sessions) {
+        if (n == 1 || !pairs.contains(l.id)) groups.add([]);
+        groups.last.add((lesson: l, session: n, key: '${l.id}-$n'));
+      }
+    }
     final slots = NativeEngine.allocate(
       days.map(dateKey).toList(),
-      [for (final k in keys) done[k] ?? ''],
-      [for (final k in keys) limits[k] ?? ''],
+      [for (final group in groups) group.map((r) => done[r.key]).whereType<String>().firstOrNull ?? ''],
+      [
+        for (final group in groups)
+          group
+              .map((r) => limits[r.key])
+              .whereType<String>()
+              .fold<String>('', (a, b) => a.compareTo(b) > 0 ? a : b),
+      ],
+      sequential: config['scope'] == 'day',
     );
-    for (var i = 0; i < keys.length; i++) {
+    for (final (i, group) in groups.indexed) {
       final d = slots[i] < 0 ? null : days[slots[i]];
-      final row = Period(lessons[i ~/ 2], i % 2 + 1, d, done[keys[i]] != null);
-      rows.add(row);
-      byKey[row.key] = row;
-      if (d != null) {
-        byDay[d] = row;
-      } else {
-        missing++;
+      for (final item in group) {
+        final row = Period(item.lesson, item.session, d, done[item.key] != null);
+        rows.add(row);
+        byKey[row.key] = row;
+        if (d != null) {
+          byDay.putIfAbsent(d, () => row);
+          (onDay[d] ??= []).add(row);
+          if (group.length == 2) paired.add(item.lesson.id);
+        } else {
+          missing++;
+        }
+        if (row.taught && (d == null || dateKey(d) != done[row.key])) conflicts.add(row);
       }
-      if (row.taught && (d == null || dateKey(d) != done[row.key])) conflicts.add(row);
     }
   }
+  final paired = <String>{};
+  final onDay = <DateTime, List<Period>>{};
   final Json config;
   late final DateTime start = readDate(config['start'])!, end = readDate(config['end'])!;
   late final Set<int> weekdaysOn = (config['days'] as List).cast<int>().toSet();
@@ -182,8 +224,7 @@ class Schedule {
       for (final e in blocked[d] ?? <Json>[]) {
         w.breaks.add(e['name']);
       }
-      final r = byDay[d];
-      if (r != null) {
+      for (final r in onDay[d] ?? <Period>[]) {
         w.items.add((date: d, lesson: r.lesson));
         w.sessions[d] = '${r.label}  /  ';
       }
@@ -194,9 +235,10 @@ class Schedule {
       last,
       monthsMap,
       days.length,
-      rows.length ~/ 2,
+      rows.map((r) => r.lesson.id).toSet().length,
       config['sample'] == true,
       teacher: teacher,
+      pending: rows.where((r) => r.date == null).map((r) => r.lesson).toSet().toList(),
     );
   }
 }
@@ -229,16 +271,27 @@ class WorkspaceData {
   final Json db, legacy;
   late Json plan;
   late Schedule schedule;
-  int get grade => db['grade'];
-  List<Lesson> get lessons => catalog.inGrade(grade);
+  bool annualScope = false;
+  String get scope => annualScope ? 'annual' : 'day';
+  String get scopeName => annualScope ? 'السنوية' : 'اليومية';
+  String get _gradeKey => annualScope ? 'annualGrade' : 'grade';
+  String get _plansKey => annualScope ? 'annualPlans' : 'plans';
+  int get grade => db[_gradeKey];
+  late List<Lesson> lessons;
+  void activate(bool annual) {
+    if (annual == annualScope) return;
+    annualScope = annual;
+    changeGrade(grade);
+  }
+
   Lesson get lesson => catalog.byId[plan['lesson']] ?? lessons.first;
-  int get session => plan['session'] ?? 1;
+  int get session => lesson.singleSession ? 1 : plan['session'] ?? 1;
   set session(int n) => plan['session'] = n;
   Json get config => plan['config'];
   Json get done => plan['done'];
   Json get edits => plan['edits'];
   List get bookmarks => plan['bookmarks'];
-  DateTime get today => readDate(db['ref']) ?? iraqToday;
+  DateTime get today => readDate(plan['ref']) ?? iraqToday;
   PaperStyle paper(bool year) => paperStyles.firstWhere(
     (s) => s.id == db[year ? 'annualPaper' : 'dailyPaper'],
     orElse: () => paperStyles[year ? 2 : 1],
@@ -248,6 +301,9 @@ class WorkspaceData {
     final daily = readMap(legacy['daily']), annual = readMap(legacy['annual']);
     db['grade'] ??= catalog.byId[daily['id']]?.grade ?? 6;
     db['plans'] ??= <String, dynamic>{};
+    db['annualGrade'] ??= db['grade'];
+    // Snapshot the old shared schedule only once, before either scope is edited.
+    db['annualPlans'] ??= clone(readMap(db['plans']));
     db['dailyPaper'] ??= daily['paperStyle'] ?? 'jade';
     db['annualPaper'] ??= annual['paperStyle'] ?? 'river';
     db['teacher'] ??= daily['teacher'] ?? '';
@@ -274,23 +330,15 @@ class WorkspaceData {
     final year = iraqToday.year - (iraqToday.month < 8 ? 1 : 0);
     final annual = AnnualSettings(readMap(legacy['annual']));
     final imported =
+        annualScope &&
         annual.grade == grade &&
         annual.start != null &&
         annual.end != null &&
         !annual.end!.isBefore(annual.start!) &&
         annual.end!.difference(annual.start!).inDays <= 370 &&
         annual.days.isNotEmpty;
-    final start = imported
-        ? annual.start!
-        : DateTime.utc(
-            year,
-            9,
-            grade == 1
-                ? 6
-                : grade == 2
-                ? 20
-                : 27,
-          );
+    final september = DateTime.utc(year, 9, 27);
+    final start = imported ? annual.start! : shift(september, 7 - september.weekday);
     final end = imported ? annual.end! : DateTime.utc(year + 1, 6, 30);
     final prior = readMap(legacy['daily'])['id'];
     final events = imported
@@ -316,8 +364,26 @@ class WorkspaceData {
   }
 
   void changeGrade(int g) {
-    db['grade'] = g;
-    plan = db['plans']['$g'] ??= newPlan();
+    db[_gradeKey] = g;
+    lessons = [...catalog.inGrade(g)]..sort((a, b) => a.record.compareTo(b.record));
+    plan = db[_plansKey]['$g'] ??= newPlan();
+    plan['ref'] ??= db['ref'] ?? '';
+    config['scope'] = scope;
+    if (plan['chapterPeriods'] != 1) {
+      // Collapse the old second day without losing written work or the old completion record.
+      final limits = readMap(config['limits']);
+      for (final l in lessons.where((l) => l.singleSession)) {
+        final a = '${l.id}-1', b = '${l.id}-2';
+        for (final (key, values) in [('done', done), ('limits', limits)]) {
+          if (values[b] == null) continue;
+          (plan['previousPeriods'] ??= <String, dynamic>{})['$key:$b'] = values[b];
+          values[a] ??= values[b];
+          values.remove(b);
+        }
+      }
+      config['limits'] = limits;
+      plan['chapterPeriods'] = 1;
+    }
     plan['bookmarks'] ??= <String>[];
     schedule = Schedule(config, lessons, done);
   }
@@ -346,11 +412,11 @@ class WorkspaceData {
             'margins': readMap(legacy['daily'])['margins'],
           })
           ..date = course ? null : slot(l, 1).date
-          ..secondDate = course ? null : slot(l, 2).date;
+          ..secondDate = course || l.singleSession ? null : slot(l, 2).date;
     final chosen = readMap(edits[l.id])['style'] ?? readMap(legacy['daily'])['style'];
     final style =
         DailyStyle.values.where((s) => s.name == chosen).firstOrNull ??
-        DailyStyle.values[(lessons.indexOf(l) - 1) % 3];
+        DailyStyle.values[(catalog.inGrade(l.grade).indexOf(l) - 1) % 3];
     final sheet = DailySheet(l, style, config, catalog);
     if (db['school'].isNotEmpty) sheet.metadata.add(entry('المدرسة', db['school']));
     return sheet;
@@ -360,7 +426,13 @@ class WorkspaceData {
     final items = [...sheet.foundations, ...sheet.warmUp, ...sheet.teaching, ...sheet.practice];
     return [
       for (final (i, item) in items.indexed)
-        (id: sectionIds[i], session: i < 13 ? 1 : 2, item: item, hidden: false, custom: false),
+        (
+          id: sectionIds[i],
+          session: sheet.lesson.singleSession || i < 13 ? 1 : 2,
+          item: item,
+          hidden: false,
+          custom: false,
+        ),
     ];
   }
 
@@ -375,7 +447,7 @@ class WorkspaceData {
       final item = original?.item ?? entry(state['title'] ?? '', state['text'] ?? '');
       result.add((
         id: state['id'] as String,
-        session: state['s'] == 2 ? 2 : 1,
+        session: !sheet.lesson.singleSession && state['s'] == 2 ? 2 : 1,
         hidden: state['hidden'] == true,
         custom: original == null,
         item: state['text'] == null || state['text'] == item.text

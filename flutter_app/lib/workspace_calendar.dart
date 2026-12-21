@@ -27,12 +27,12 @@ extension _Planning on _WorkspaceState {
       ],
     ),
   ], gap: 5);
-  int taught(Lesson l) => [1, 2].where((s) => m.slot(l, s).taught).length;
+  int taught(Lesson l) => l.sessions.where((s) => m.slot(l, s).taught).length;
   Widget annualView() {
     final vals = [
       m.lessons.length,
-      m.lessons.where((l) => taught(l) == 2).length,
-      m.lessons.where((l) => taught(l) == 1).length,
+      m.lessons.where((l) => taught(l) == l.sessions.length).length,
+      m.lessons.where((l) => !l.singleSession && taught(l) == 1).length,
       table.days.length - table.byDay.length,
     ];
     final upcoming = table.rows.where((r) => !r.taught).firstOrNull;
@@ -79,21 +79,8 @@ extension _Planning on _WorkspaceState {
               if (kind == 'midterm') const SizedBox(height: 6),
             ],
           ]),
-          if (table.missing > 0)
-            btn(
-              'حصص غير مجدولة · ${number(table.missing)}، تعديل الدوام',
-              settings,
-              symbol: Icons.warning_amber,
-            ),
-          card([
-            title(
-              'توزيع الدروس',
-              Icons.checklist_rtl,
-              btn('التقويم', () => navigate(2), symbol: _calendar, link: true),
-            ),
-            _gap,
-            lookup(false, () => update()),
-          ]),
+          if (table.missing > 0) shortage(),
+          paperPanel(true),
         ]),
         list([
           card([
@@ -147,17 +134,18 @@ extension _Planning on _WorkspaceState {
     );
   }
 
-  Widget lookup(bool simple, VoidCallback refresh) {
+  Widget lookup(bool simple, VoidCallback refresh, {Set<String>? ids}) {
     final choices = m.lessons
         .where(
           (l) =>
+              (ids == null || ids.contains(l.id)) &&
               matchesLesson(l, query) &&
               (chapter == 0 || l.chapter == chapter) &&
               (!onlySaved || m.bookmarks.contains(l.id)) &&
               switch (filter) {
-                'مكتملة' => taught(l) == 2,
-                'غير مكتملة' => taught(l) < 2,
-                'متأخرة' => [1, 2].any((s) => m.slot(l, s).late(m.today)),
+                'مكتملة' => taught(l) == l.sessions.length,
+                'غير مكتملة' => taught(l) < l.sessions.length,
+                'متأخرة' => l.sessions.any((s) => m.slot(l, s).late(m.today)),
                 'معدّلة' => m.edits.containsKey(l.id),
                 _ => true,
               },
@@ -207,7 +195,7 @@ extension _Planning on _WorkspaceState {
                 filter,
                 {
                   'الكل': 'كل الحالات',
-                  for (final f in ['غير مكتملة', 'مكتملة', 'متأخرة', 'معدّلة']) f: f,
+                  for (final f in ['غير مكتملة', 'مكتملة', 'متأخرة', if (!m.annualScope) 'معدّلة']) f: f,
                 },
                 (v) {
                   filter = v;
@@ -265,7 +253,7 @@ extension _Planning on _WorkspaceState {
                       child: tap(
                         Row(
                           children: [
-                            taught(l) == 2
+                            taught(l) == l.sessions.length
                                 ? Icon(Icons.check_circle, color: accent)
                                 : labelBox(number(m.lessons.indexOf(l) + 1)),
                             _space,
@@ -292,7 +280,10 @@ extension _Planning on _WorkspaceState {
                     }),
                   ],
                 ),
-                if (!simple) ...[const SizedBox(height: 6), duo(lessonDate(l, 1), lessonDate(l, 2))],
+                if (!simple) ...[
+                  const SizedBox(height: 6),
+                  if (l.singleSession) lessonDate(l, 1) else duo(lessonDate(l, 1), lessonDate(l, 2)),
+                ],
               ],
             ),
           );
@@ -330,6 +321,15 @@ extension _Planning on _WorkspaceState {
     );
   }
 
+  Widget shortage() => ExpansionTile(
+    tilePadding: EdgeInsets.zero,
+    title: txt('${number(table.missing)} حصة بلا موعد', weight: 7),
+    children: [
+      for (final r in table.rows.where((r) => r.date == null))
+        btn('${r.lesson.title} · ${r.lesson.chapterName} · ${r.label}', () => when(r), link: true),
+      btn('ضبط الدوام', settings, symbol: Icons.tune),
+    ],
+  );
   Widget info() => card([
     title('إعدادات الدوام', Icons.tune, icon(_edit, 'تعديل أيام الدوام', settings)),
     txt('${m.config['province']} · ${number(table.weekdaysOn.length)} أيام في الأسبوع'),
@@ -370,7 +370,18 @@ extension _Planning on _WorkspaceState {
   }
 
   Widget calendarView() => list([
+    duo(
+      btn(
+        'مواعيد اليومية',
+        () => switchCalendar(false),
+        solid: !m.annualScope,
+        symbol: Icons.menu_book_outlined,
+        pad: 4,
+      ),
+      btn('مواعيد السنوية', () => switchCalendar(true), solid: m.annualScope, symbol: _calendar, pad: 4),
+    ),
     toolbar(false),
+    if (table.missing > 0) shortage(),
     pairColumns(
       list([calendar(false), details(), if (m.plan['last'] != null) undo()]),
       list([eventsList(), info()]),
@@ -461,7 +472,7 @@ extension _Planning on _WorkspaceState {
         alignment: WrapAlignment.center,
         children: [
           for (final (s, c) in [
-            (mini ? 'حصتا الدرس' : 'اليوم المحدد', _teal),
+            (mini ? 'مواعيد الدرس' : 'اليوم المحدد', _teal),
             ('منجزة', const Color(0xff73dec5)),
             ('عطلة', Colors.deepOrangeAccent),
             ('امتحان', Colors.deepPurpleAccent),
@@ -482,6 +493,7 @@ extension _Planning on _WorkspaceState {
 
   Widget cell(DateTime d, bool mini) {
     final row = table.byDay[d], e = table.blocked[d]?.first;
+    final complete = table.onDay[d]?.every((r) => r.taught) == true;
     final chosen = mini ? row?.lesson == m.lesson : selected == d;
     final disabled = d.isBefore(table.start) || d.isAfter(table.end);
     final off = !table.weekdaysOn.contains(d.weekday % 7) || d.isAfter(table.last);
@@ -500,7 +512,7 @@ extension _Planning on _WorkspaceState {
             number(d.day),
             color: chosen
                 ? _white
-                : row?.taught == true
+                : complete
                 ? accent
                 : off || disabled
                 ? muted
@@ -522,7 +534,7 @@ extension _Planning on _WorkspaceState {
           ? _teal
           : hue != null
           ? hue.withValues(alpha: .18)
-          : row?.taught == true
+          : complete
           ? soft
           : off || disabled
           ? bg
@@ -532,24 +544,29 @@ extension _Planning on _WorkspaceState {
   }
 
   Widget details() {
-    final r = table.byDay[selected], events = table.blocked[selected] ?? [];
+    final periods = table.onDay[selected], events = table.blocked[selected] ?? [];
     return card([
       title(sessionDate(selected), _calendar),
       _gap,
       if (events.isNotEmpty)
         for (final e in events) btn(e['name'], () => editEvent(old: findEvent(e['id'])), symbol: _edit)
-      else if (r != null) ...[
-        txt('${r.lesson.title} · ${r.label}', weight: 7, size: 15),
-        _gap,
-        duo(
-          btn(
-            'فتح الدرس',
-            () => openLesson(r.lesson, r.session),
-            symbol: Icons.menu_book_outlined,
-            solid: true,
-          ),
-          btn('خيارات الحصة', () => when(r), symbol: Icons.schedule),
-        ),
+      else if (periods != null) ...[
+        for (final r in periods) ...[
+          txt('${r.lesson.title} · ${r.label}', weight: 7, size: 15),
+          _gap,
+          if (m.annualScope)
+            btn('خيارات الحصة', () => when(r), symbol: Icons.schedule)
+          else
+            duo(
+              btn(
+                'فتح الدرس',
+                () => openLesson(r.lesson, r.session),
+                symbol: Icons.menu_book_outlined,
+                solid: true,
+              ),
+              btn('خيارات الحصة', () => when(r), symbol: Icons.schedule),
+            ),
+        ],
       ] else
         txt(
           selected.isAfter(table.last)

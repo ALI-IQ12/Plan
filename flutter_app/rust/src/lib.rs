@@ -30,6 +30,7 @@ fn allocate(req: &Value) -> Option<Vec<i32>> {
     };
     let locks = constraints("locked")?;
     let limits = constraints("limits")?;
+    let sequential = req.get("sequential").and_then(Value::as_bool).unwrap_or(false);
     let mut latest = vec![days.len(); count];
     let mut bound = days.len();
     // Reserve room for the sessions preceding each locked date.
@@ -45,7 +46,7 @@ fn allocate(req: &Value) -> Option<Vec<i32>> {
     let mut cursor = 0;
     let mut slots = Vec::with_capacity(count);
     for i in 0..count {
-        let target = i * days.len().saturating_sub(1) / (count - 1).max(1);
+        let target = if sequential { 0 } else { i * days.len().saturating_sub(1) / (count - 1).max(1) };
         cursor = cursor.max(latest[i].min(target));
         let minimum = if locks[i].is_empty() {
             &limits[i]
@@ -149,6 +150,9 @@ mod tests {
     fn placement() {
         let mut req = json!({"count":4,"days":["01","02","03","04","05","06","07"]});
         assert_eq!(allocate(&req).unwrap(), [0, 2, 4, 6]);
+        req["sequential"] = json!(true);
+        assert_eq!(allocate(&req).unwrap(), [0, 1, 2, 3]);
+        req["sequential"] = json!(false);
         req["locked"] = json!(["", "", "03", ""]);
         assert_eq!(allocate(&req).unwrap(), [0, 1, 2, 6]);
         req["limits"] = json!(["", "", "07", "08"]);

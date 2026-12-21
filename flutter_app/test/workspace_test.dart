@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khattati/brand.dart';
 import 'package:khattati/plans.dart';
+import 'package:khattati/paper_layout.dart';
 import 'package:khattati/workspace_data.dart';
 import 'package:khattati/workspace.dart';
 import 'package:khattati/plan_pdf.dart';
@@ -63,28 +64,129 @@ void main() {
     return m;
   }
 
-  test('linked classes, taught dates, review weeks and edited Arabic rows round-trip in SQLite format', () {
-    final m = fresh();
-    expect(m.schedule.days.first, DateTime.utc(2026, 9, 27));
-    expect(m.schedule.rows.length, 160);
-    expect(m.schedule.reviews['midterm']!.length, 5);
-    expect(m.schedule.reviews['final']!.length, 5);
+  test(
+    'independent classes, taught dates, review weeks and edited Arabic rows round-trip in SQLite format',
+    () {
+      final m = fresh();
+      expect(m.schedule.days.first, DateTime.utc(2026, 9, 27));
+      expect(m.schedule.rows.length, 133);
+      expect(m.schedule.reviews['midterm']!.length, 5);
+      expect(m.schedule.reviews['final']!.length, 5);
+      expect(m.schedule.conflicts, isEmpty);
+      final shifted = clone(m.config)..['start'] = '2026-10-01';
+      expect(Schedule(shifted, m.lessons, m.done).conflicts, isNotEmpty);
+      final parts = m.parts(m.sheet(m.lesson));
+      parts.removeAt(0);
+      m.saveParts(parts);
+      m.bookmarks.add(m.lesson.id);
+      final saved = WorkspaceData(catalog, jsonDecode(jsonEncode(m.db)));
+      expect(saved.parts(saved.sheet(saved.lesson)).first.id, 'idea');
+      expect(saved.bookmarks, [saved.lesson.id]);
+      expect(saved.done.length, 6);
+      expect(matchesLesson(catalog.byId['6.1.3']!, '١٥'), isTrue);
+      for (var grade = 1; grade <= 6; grade++) {
+        saved.changeGrade(grade);
+        expect(saved.schedule.rows.length, [157, 146, 141, 130, 128, 133][grade - 1]);
+        expect(
+          saved.schedule.rows.map((e) => e.key).toSet().length,
+          [157, 146, 141, 130, 128, 133][grade - 1],
+        );
+      }
+    },
+  );
+  test('short daily term, optional double periods, no lost topics or changes to annual plan', () {
+    final m = WorkspaceData(catalog, {});
+    m.changeGrade(1);
+    final start = DateTime.utc(2026, 10, 4), end = DateTime.utc(2027, 4, 8);
+    m.config.addAll({'start': dateKey(start), 'end': dateKey(end), 'events': holidays(start, end)});
+    m.changeGrade(1);
+    final day = m.schedule;
+    expect(day.days.length, 132);
+    expect(day.missing, 25);
+    expect(day.rows.first.date, start);
+    expect(day.rows.where((r) => r.date != null).map((r) => r.date), day.days);
+    expect(day.annual(1, '').pending, isNotEmpty);
+    m.config['pair'] = true;
+    m.changeGrade(1);
+    final packed = m.schedule;
+    expect(packed.missing, 0);
+    expect(packed.paired.length, 25);
+    for (final sessions in packed.onDay.values.where((s) => s.length == 2)) {
+      expect(sessions[0].lesson, sessions[1].lesson);
+      expect(sessions[0].lesson.singleSession, isFalse);
+    }
+    m.config['pinned'] = packed.paired.toList();
+    final mark = packed.onDay.values.firstWhere((s) => s.length == 2).first;
+    m.done[mark.key] = dateKey(mark.date!);
+    m.changeGrade(1);
     expect(m.schedule.conflicts, isEmpty);
-    final shifted = clone(m.config)..['start'] = '2026-10-01';
-    expect(Schedule(shifted, m.lessons, m.done).conflicts, isNotEmpty);
-    final parts = m.parts(m.sheet(m.lesson));
-    parts.removeAt(0);
-    m.saveParts(parts);
-    m.bookmarks.add(m.lesson.id);
-    final saved = WorkspaceData(catalog, jsonDecode(jsonEncode(m.db)));
-    expect(saved.parts(saved.sheet(saved.lesson)).first.id, 'idea');
-    expect(saved.bookmarks, [saved.lesson.id]);
-    expect(saved.done.length, 6);
-    expect(matchesLesson(catalog.byId['6.1.3']!, '١٥'), isTrue);
+    expect(m.schedule.missing, 0);
+    m.activate(true);
+    expect(m.grade, 6);
+    m.changeGrade(1);
+    expect(m.config['pair'], isNull);
+    expect(m.done, isEmpty);
+    m.config['days'] = [1, 2, 3];
+    m.changeGrade(3);
+    m.activate(false);
+    expect(m.grade, 1);
+    expect(m.schedule.missing, 0);
+    expect(m.schedule.paired.length, 25);
+    expect(m.schedule.start, start);
+    final restored = WorkspaceData(catalog, clone(m.db));
+    expect(restored.done.length, 1);
+    restored.activate(true);
+    expect(restored.grade, 3);
+    restored.changeGrade(1);
+    expect(restored.config['days'], [1, 2, 3]);
+  });
+  test('migrate old completed second period and keep edited sections', () {
+    final m = WorkspaceData(catalog, {});
+    final l = m.lesson;
+    expect(l.singleSession, isTrue);
+    final old = clone(m.db)..remove('annualPlans');
+    final plan = old['plans']['6'];
+    plan.remove('chapterPeriods');
+    plan['done']['${l.id}-2'] = dateKey(m.schedule.days[1]);
+    plan['edits'][l.id] = {
+      'items': [
+        {'id': 'think', 's': 2, 'text': 'فقرة محفوظة'},
+      ],
+    };
+    final migrated = WorkspaceData(catalog, old);
+    expect(migrated.done.keys, ['${l.id}-1']);
+    final part = migrated.parts(migrated.sheet(l)).single;
+    expect(part.session, 1);
+    expect(part.item.text, 'فقرة محفوظة');
+    migrated.done.clear();
+    migrated.activate(true);
+    expect(migrated.done.length, 1);
+    expect(migrated.schedule.conflicts, isEmpty);
+  });
+  test('all grades follow original record order and grade six fits two annual sheets', () {
+    final m = fresh();
     for (var grade = 1; grade <= 6; grade++) {
-      saved.changeGrade(grade);
-      expect(saved.schedule.rows.length, 2 * saved.lessons.length);
-      expect(saved.schedule.rows.map((e) => e.key).toSet().length, 2 * saved.lessons.length);
+      m.changeGrade(grade);
+      for (final ch in m.lessons.map((l) => l.chapter).toSet()) {
+        final chapter = m.lessons.where((l) => l.chapter == ch).toList();
+        expect(chapter.first.kind, 'تمهيد');
+        expect(chapter[chapter.length - 2].kind, 'مراجعة الفصل');
+        expect(chapter.last.kind, 'اختبار الفصل');
+      }
+      for (final l in m.lessons) {
+        final day = m.sheet(l);
+        final parts = m.parts(day);
+        expect(parts.length, 19);
+        expect(parts.map((p) => p.session).toSet(), l.sessions.toSet());
+        if (l.singleSession) expect(day.settings.secondDate, isNull);
+      }
+    }
+    expect(m.lessons[m.lessons.indexOf(catalog.byId['6.8.2']!) + 1].id, '6.8.-3');
+    final annual = m.schedule.annual(6, 'معلم الرياضيات');
+    for (final style in paperStyles) {
+      final pages = PaperLayout.annual(annual, style);
+      expect(pages.length, 2, reason: style.name);
+      expect(pages.expand((p) => p.lessonIds).toSet(), m.lessons.map((l) => l.id).toSet());
     }
   });
   const key = Key('proof');
@@ -148,6 +250,26 @@ void main() {
       }
     });
   }
+  testWidgets('daily and annual open their paper first and edit in place', (t) async {
+    await start(t, 320);
+    for (final p in [0, 1]) {
+      if (p == 1) await hit(t, find.byKey(const Key('nav-1')));
+      final name = p == 0 ? 'اليومية' : 'السنوية';
+      expect(find.text('ورقة الخطة $name'), findsOneWidget);
+      expect(find.text('محرّر الخطة $name'), findsNothing);
+      await t.ensureVisible(find.byKey(Key('inline-$p')));
+      await t.pumpAndSettle();
+      await shot(t, 'sheet-$p');
+      if (p == 1) await hit(t, find.bySemanticsLabel('التالي'));
+      await hit(t, find.text('تعديل الخطة'));
+      expect(find.text('محرّر الخطة $name'), findsOneWidget);
+      expect(find.byKey(Key('inline-$p')), findsNothing);
+      if (p == 1) expect(find.text('دروس الصفحة ٢'), findsOneWidget);
+      await hit(t, find.text('العودة للورقة'));
+      expect(find.text('ورقة الخطة $name'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
+  });
   testWidgets('both save and print ask for a scope, picker cancel before any rendering', (t) async {
     final calls = <String>[];
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -183,6 +305,7 @@ void main() {
     await t.enterText(find.byKey(const Key('query')), '١٥');
     await t.pumpAndSettle();
     await hit(t, find.text('جمع الأعداد الصحيحة').last);
+    await hit(t, find.text('تعديل الخطة'));
     await hit(t, find.text('معاينة الدرس'));
     expect(find.byKey(const Key('paper-preview')), findsOneWidget);
     await shot(t, 'preview');
@@ -198,7 +321,7 @@ void main() {
     expect(matrix.value.isIdentity(), isTrue);
     expect(find.text('ملاءمة الشاشة'), findsOneWidget);
     await hit(t, find.byTooltip('إغلاق'));
-    await hit(t, find.textContaining('تصميم الورقة ·'));
+    await hit(t, find.textContaining('تصميم الورقة ·').last);
     expect(find.textContaining('٤٧ تصميمًا'), findsOneWidget);
     await shot(t, 'gallery');
     expect(t.takeException(), isNull);

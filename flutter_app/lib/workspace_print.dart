@@ -15,11 +15,223 @@ extension _Output on _WorkspaceState {
     );
   }
 
-  List<PlanPaper> yearPages() => PaperLayout.annual(
-    table.annual(m.grade, [m.db['teacher'], m.db['school']].where((s) => s != '').join('     ')),
-    m.paper(true),
-    margins: readPaperMargins(readMap(m.legacy['annual'])['margins']),
+  List<PlanPaper> yearPages() {
+    final teacher = [m.db['teacher'], m.db['school']].where((s) => s != '').join('     ');
+    final style = m.paper(true);
+    if (cachedSchedule != table || cachedStyle != style || cachedTeacher != teacher) {
+      cachedYear = PaperLayout.annual(
+        table.annual(m.grade, teacher),
+        style,
+        margins: readPaperMargins(readMap(m.legacy['annual'])['margins']),
+      );
+      cachedTeacher = teacher;
+      cachedSchedule = table;
+      cachedStyle = style;
+    }
+    return cachedYear!;
+  }
+
+  Widget outputButton(bool print) {
+    final fg = print ? accent : _white;
+    final label = print ? 'طباعة الخطة' : 'حفظ الخطة';
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: Color(0x16082f2e), blurRadius: 7, offset: Offset(0, 3))],
+        gradient: print ? null : const LinearGradient(colors: [Color(0xff076e63), Color(0xff078375)]),
+      ),
+      child: tap(
+        SizedBox(
+          height: 50,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: small ? 6 : 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 27,
+                  height: 28,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(print ? _print : Icons.insert_drive_file_outlined, color: fg, size: 26),
+                      if (print)
+                        const Positioned(
+                          top: 10,
+                          right: 6,
+                          child: CircleAvatar(radius: 1.6, backgroundColor: Color(0xffffae3b)),
+                        )
+                      else
+                        Positioned(
+                          bottom: 1,
+                          left: 0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xffffdf91),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+                            child: const Text(
+                              'PDF',
+                              textScaler: TextScaler.noScaling,
+                              style: TextStyle(
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xff133e42),
+                                height: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: small ? 4 : 9),
+                Expanded(
+                  child: Center(child: fit(label, size: 14, weight: 7, color: fg)),
+                ),
+                SizedBox(width: small ? 1 : 7),
+                Icon(_down, color: fg.withValues(alpha: .8), size: 19),
+              ],
+            ),
+          ),
+        ),
+        () => chooseOutput(page == 1, print, index: page == 1 ? yearIndex : dayIndex),
+        key: Key('${print ? 'print' : 'save'}-$page'),
+        hint: '$label ${m.scopeName}${print ? '' : ' PDF'}',
+        radius: 14,
+        fill: print ? panel : null,
+        border: print ? accent.withValues(alpha: .4) : null,
+      ),
+    );
+  }
+
+  Widget paperHeading(bool annual) => title(
+    '${editing ? 'محرّر' : 'ورقة'} الخطة ${annual ? 'السنوية' : 'اليومية'}',
+    editing ? Icons.edit_note_rounded : Icons.description_outlined,
+    btn(
+      editing ? 'العودة للورقة' : 'تعديل الخطة',
+      () {
+        resetSearch();
+        update(() {
+          editing = !editing;
+          manage = false;
+          onSheet = editing && annual;
+        });
+      },
+      symbol: editing ? Icons.visibility_outlined : _edit,
+      solid: true,
+      size: 12,
+      h: 40,
+      pad: 8,
+    ),
   );
+
+  Widget paperPanel(bool annual) {
+    if (editing && !annual) return editor();
+    final pages = annual ? yearPages() : lessonPages(m.lesson);
+    final index = (annual ? yearIndex : dayIndex).clamp(0, pages.length - 1);
+    final paper = pages[index];
+    if (editing) {
+      return card([
+        paperHeading(true),
+        _gap,
+        title(
+          'توزيع الدروس',
+          Icons.checklist_rtl,
+          btn('التقويم', () => navigate(2), symbol: _calendar, link: true),
+        ),
+        _gap,
+        duo(
+          btn('دروس الصفحة ${number(index + 1)}', () => update(() => onSheet = true), solid: onSheet),
+          btn('كل الدروس', () => update(() => onSheet = false), solid: !onSheet),
+        ),
+        _gap,
+        lookup(false, () => update(), ids: onSheet ? paper.lessonIds : null),
+      ]);
+    }
+    final lessonIndex = m.lessons.indexOf(m.lesson);
+    void move(int amount) {
+      final target = index + amount;
+      if (target >= 0 && target < pages.length) {
+        update(() {
+          if (annual) {
+            yearIndex = target;
+          } else {
+            dayIndex = target;
+          }
+        });
+      } else if (!annual) {
+        change(() {
+          m.plan['lesson'] = m.lessons[lessonIndex + amount].id;
+          m.session = 1;
+          dayIndex = amount > 0 ? 0 : lessonPages(m.lesson).length - 1;
+          selectLessonDate();
+        });
+      }
+    }
+
+    return card([
+      paperHeading(annual),
+      _gap,
+      tap(
+        RepaintBoundary(child: PaperThumbnail(paper: paper)),
+        () => zoom(paper),
+        key: Key('inline-${annual ? 1 : 0}'),
+        hint: 'تكبير ورقة الخطة',
+        border: edge,
+        radius: 4,
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          icon(
+            Icons.chevron_right,
+            'السابق',
+            index > 0 || (!annual && lessonIndex > 0) ? () => move(-1) : null,
+            border: edge,
+          ),
+          _space,
+          Expanded(
+            child: Center(
+              child: fit(
+                !annual && pages.length == 1
+                    ? 'الموضوع ${number(lessonIndex + 1)} من ${number(m.lessons.length)}'
+                    : 'الورقة ${number(index + 1)} من ${number(pages.length)}',
+                weight: 7,
+                size: 12,
+              ),
+            ),
+          ),
+          _space,
+          icon(
+            Icons.chevron_left,
+            'التالي',
+            index + 1 < pages.length || (!annual && lessonIndex + 1 < m.lessons.length)
+                ? () => move(1)
+                : null,
+            border: edge,
+          ),
+          _space,
+          icon(Icons.zoom_in, 'تكبير الورقة', () => zoom(paper), fill: soft),
+        ],
+      ),
+      const SizedBox(height: 8),
+      duo(
+        btn(
+          'تصميم الورقة · ${m.paper(annual).name}',
+          () => designs(annual),
+          symbol: Icons.grid_view_outlined,
+          pad: 4,
+          size: 12,
+        ),
+        annual
+            ? btn('ضبط الدوام', settings, symbol: Icons.tune, pad: 4, size: 12)
+            : btn('طباعة الصف كاملًا', () => preview(false, course: true), symbol: _print, pad: 4, size: 12),
+      ),
+    ], padding: 11);
+  }
+
   Future<void> designs(bool annual) async {
     await sheet(
       'تصميم الورقة',
@@ -115,7 +327,13 @@ extension _Output on _WorkspaceState {
       pages = annual
           ? yearPages()
           : lessonPages(course ? m.lessons[index] : m.lesson, course: course, manual: manual);
-      pageIndex = 0;
+      pageIndex =
+          (course
+                  ? 0
+                  : annual
+                  ? yearIndex
+                  : dayIndex)
+              .clamp(0, pages.length - 1);
     }
 
     layout();
@@ -157,7 +375,7 @@ extension _Output on _WorkspaceState {
             },
             title: txt('إظهار خانتَي اليوم والتاريخ فارغتين للكتابة باليد'),
             subtitle: txt(
-              manual ? 'لن تُطبع مواعيد الحصص.' : 'تُطبع الحصتان بدون يوم وتاريخ. تبقى مواعيدك محفوظة.',
+              manual ? 'لن تُطبع مواعيد الحصص.' : 'تُطبع الحصص بدون يوم وتاريخ. تبقى مواعيدك محفوظة.',
               size: 11,
               color: muted,
             ),
@@ -281,10 +499,6 @@ extension _Output on _WorkspaceState {
     Lesson? topic,
   }) async {
     if (busy) return;
-    if (annual && table.missing > 0) {
-      await sheet('توزيع الدروس', (_) => txt('أكمل جدولة جميع الحصص قبل إنشاء ملف الخطة السنوية.'));
-      return;
-    }
     final lesson = topic ?? m.lesson;
     final pages = annual ? yearPages() : lessonPages(lesson, course: topic != null, manual: manual);
     int selected = index.clamp(0, pages.length - 1);

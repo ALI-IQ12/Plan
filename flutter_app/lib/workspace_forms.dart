@@ -193,7 +193,7 @@ extension _Forms on _WorkspaceState {
           if (!shift(sunday, i).isBefore(table.start) && !shift(sunday, i).isAfter(table.end))
             shift(sunday, i),
       ];
-      final rows = days.map((d) => table.byDay[d]).nonNulls;
+      final rows = days.expand((d) => table.onDay[d] ?? <Period>[]);
       return list([
         Row(
           children: [
@@ -230,7 +230,8 @@ extension _Forms on _WorkspaceState {
           'الحصص المنجزة  ${number(rows.where((r) => r.taught).length)} من ${number(rows.length)}',
           weight: 7,
         ),
-        for (final d in days) weekRow(d),
+        for (final d in days)
+          for (final r in table.onDay[d] ?? <Period?>[null]) weekRow(d, r),
         duo(
           btn(
             'هذا الأسبوع',
@@ -250,8 +251,7 @@ extension _Forms on _WorkspaceState {
     });
   }
 
-  Widget weekRow(DateTime day) {
-    final r = table.byDay[day];
+  Widget weekRow(DateTime day, Period? r) {
     return tap(
       Row(
         children: [
@@ -320,10 +320,12 @@ extension _Forms on _WorkspaceState {
         duo(
           labelled(
             'الحصة',
-            select('$session', {'1': sessionLabel(1), '2': sessionLabel(2)}, (v) {
-              session = int.parse(v);
-              refresh();
-            }),
+            m.lesson.singleSession
+                ? txt('حصة واحدة')
+                : select('$session', {'1': sessionLabel(1), '2': sessionLabel(2)}, (v) {
+                    session = int.parse(v);
+                    refresh();
+                  }),
           ),
           labelled(
             'الظهور',
@@ -405,10 +407,11 @@ extension _Forms on _WorkspaceState {
       '${r.label} · ${r.lesson.title}',
       (refresh) => list([
         txt(r.date == null ? 'غير مجدولة' : sessionDate(r.date), weight: 7),
-        btn('فتح الدرس', () {
-          pop();
-          openLesson(r.lesson, r.session);
-        }, symbol: Icons.menu_book_outlined),
+        if (!m.annualScope)
+          btn('فتح الدرس', () {
+            pop();
+            openLesson(r.lesson, r.session);
+          }, symbol: Icons.menu_book_outlined),
         btn(
           r.taught ? 'إلغاء تسجيل الإنجاز' : 'تسجيل تدريس الحصة',
           r.date == null
@@ -524,10 +527,10 @@ extension _Forms on _WorkspaceState {
   Future<void> settings() {
     final c = clone(m.config);
     var start = table.start, end = table.end, ref = m.today;
-    bool auto = readDate(m.db['ref']) == null;
+    bool auto = readDate(m.plan['ref']) == null;
     final days = table.weekdaysOn.toSet();
     return sheet(
-      'إعدادات الدوام',
+      'إعدادات الدوام · ${m.scopeName}',
       (refresh) => list([
         dateInput('بداية الدوام', start, (v) {
           start = v;
@@ -563,6 +566,15 @@ extension _Forms on _WorkspaceState {
             c['province'] = s;
             refresh();
           }),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: c['pair'] == true,
+          onChanged: (v) {
+            c['pair'] = v == true;
+            refresh();
+          },
+          title: txt('السماح بحصتين للدرس نفسه في يوم واحد عند الحاجة'),
         ),
         dateInput('تاريخ متابعة الإنجاز', auto ? iraqToday : ref, (v) {
           ref = v;
@@ -722,6 +734,7 @@ extension _Forms on _WorkspaceState {
   }
 
   Future<void> propose(Json c, String label, {String? ref, bool undo = false, bool first = false}) async {
+    c = clone(c)..['scope'] = m.scope;
     final next = Schedule(c, m.lessons, m.done);
     if (first && next.days.isNotEmpty && next.days.first != next.start) {
       if (!await confirm(
@@ -735,16 +748,39 @@ extension _Forms on _WorkspaceState {
       return propose(copy, label, ref: ref, first: true);
     }
     final moves = next.rows.where((r) => table.byKey[r.key]!.date != r.date).toList();
-    final blocked = next.missing > 0 || next.conflicts.isNotEmpty;
+    final blocked = next.conflicts.isNotEmpty;
+    final alt = next.missing > 0 && c['pair'] != true
+        ? Schedule(clone(c)..['pair'] = true, m.lessons, m.done)
+        : null;
+    void retry(bool pair) {
+      pop();
+      propose(clone(c)..['pair'] = pair, label, ref: ref, first: first, undo: undo);
+    }
+
     await sheet(
       'مراجعة التغييرات',
       (_) => list([
         txt(label, size: 16, weight: 7),
+        txt(
+          'الخطة ${m.scopeName} · ${number(next.rows.length)} حصة · ${number(next.days.length)} يوم تدريس',
+          color: accent,
+        ),
         if (next.missing > 0)
           txt(
-            'لا تتّسع المدة لجميع الحصص. تحتاج إلى ${number(next.missing)} حصة إضافية. عدّل أيام الدوام أو التواريخ.',
-            color: Colors.deepOrange,
+            'وُزِّعت ${number(next.rows.length - next.missing)} حصة. يمكنك اعتماد المتاح وإبقاء ${number(next.missing)} حصة بلا تاريخ لتحديد مواعيدها لاحقًا.',
           ),
+        if (next.paired.isNotEmpty)
+          ExpansionTile(
+            title: txt('أيام الحصتين (${number(next.paired.length)})'),
+            children: [
+              for (final entry in next.onDay.entries.where((e) => e.value.length == 2))
+                txt('${sessionDate(entry.key)} · ${entry.value.first.lesson.title}'),
+            ],
+          ),
+        if (alt != null && alt.missing < next.missing && alt.conflicts.isEmpty)
+          btn('تجربة حصتين في ${number(alt.paired.length)} يومًا', () => retry(true), symbol: _calendar)
+        else if (c['pair'] == true)
+          btn('العودة إلى حصة في اليوم', () => retry(false), symbol: Icons.undo),
         for (final r in next.conflicts.take(8))
           txt('يتعارض التعديل مع ${r.label} التي دُرست من «${r.lesson.title}».', color: Colors.deepOrange),
         txt('الحصص التي ستتغيّر مواعيدها · ${number(moves.length)}', color: muted),
@@ -757,25 +793,33 @@ extension _Forms on _WorkspaceState {
             ],
           ),
       ]),
-      footer: (_) => actions(blocked ? 'تعديل الدوام' : 'اعتماد', () {
-        pop();
-        if (blocked) {
-          settings();
-          return;
-        }
-        change(() {
-          m.plan['last'] = undo ? null : {'config': m.config, 'ref': m.db['ref'], 'label': label};
-          m.plan['config'] = c;
-          m.schedule = next;
-          if (ref != null) m.db['ref'] = ref;
-          if (first) {
-            m.plan['lesson'] = m.lessons.first.id;
-            m.session = 1;
+      footer: (_) => actions(
+        blocked
+            ? 'تعديل الدوام'
+            : next.missing > 0
+            ? 'اعتماد المتاح'
+            : 'اعتماد التوزيع',
+        () {
+          pop();
+          if (blocked) {
+            settings();
+            return;
           }
-          selectLessonDate();
-        });
-        note('اعتُمدت المواعيد في الخطّتين والتقويم');
-      }),
+          change(() {
+            m.plan['last'] = undo ? null : {'config': m.config, 'ref': m.plan['ref'], 'label': label};
+            c['pinned'] = next.paired.toList();
+            m.plan['config'] = c;
+            m.schedule = next;
+            if (ref != null) m.plan['ref'] = ref;
+            if (first) {
+              m.plan['lesson'] = m.lessons.first.id;
+              m.session = 1;
+            }
+            selectLessonDate();
+          });
+          note('حُفظت مواعيد الخطة ${m.scopeName} فقط');
+        },
+      ),
     );
   }
 

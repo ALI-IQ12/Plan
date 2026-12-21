@@ -30,7 +30,12 @@ abstract final class NativeEngine {
     return slots;
   }
 
-  static List<int> allocate(List<String> days, List<String> locked, List<String> limits) {
+  static List<int> allocate(
+    List<String> days,
+    List<String> locked,
+    List<String> limits, {
+    bool sequential = false,
+  }) {
     final count = locked.length;
     if (!enabled) {
       var bound = days.length, cursor = 0;
@@ -42,7 +47,7 @@ abstract final class NativeEngine {
         latest[i] = bound;
       }
       return List.generate(count, (i) {
-        final target = count <= 1 ? 0 : i * (days.length - 1) ~/ (count - 1);
+        final target = sequential || count <= 1 ? 0 : i * (days.length - 1) ~/ (count - 1);
         final slot = target < latest[i] ? target : latest[i];
         if (cursor < slot) cursor = slot;
         final min = locked[i].isEmpty ? limits[i] : locked[i];
@@ -57,6 +62,7 @@ abstract final class NativeEngine {
       'count': count,
       'locked': locked,
       'limits': limits,
+      'sequential': sequential,
     }).toNativeUtf8();
     try {
       final result = _schedule(request);
