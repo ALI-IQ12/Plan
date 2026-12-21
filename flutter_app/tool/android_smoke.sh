@@ -33,7 +33,11 @@ same_process() {
 }
 
 cd "$app_dir"
-dart compile exe tool/tab_probe.dart -o "$evidence/tab-probe"
+if [[ -x "${RUNNER_TEMP:-}/tab-probe" && -n "${RUNNER_TEMP:-}" ]]; then
+  cp "$RUNNER_TEMP/tab-probe" "$evidence/tab-probe"
+else
+  dart compile exe tool/tab_probe.dart -o "$evidence/tab-probe"
+fi
 check_tab() {
   local tab="$1" next="$2" snapshot="$evidence/$3.png" point
   for attempt in {1..12}; do
