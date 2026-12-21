@@ -15,11 +15,9 @@ jobs:
       matrix:
         include:
           - api: 30
-            gpu: swiftshader_indirect
-          - api: 35
             gpu: swangle
           - api: 34
-            gpu: swiftshader
+            gpu: swangle
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -122,6 +120,15 @@ jobs:
           timeout 10 adb exec-out screencap -p > "$RUNNER_TEMP/khattati-smoke/before.png"
           sed -i 's|^dart compile exe .*|cp "$RUNNER_TEMP/tab-probe" "$evidence/tab-probe"|' flutter_app/tool/android_smoke.sh
           timeout 180 bash -x flutter_app/tool/android_smoke.sh --installed iq.school.khattati.plan.art251
+          timeout 10 adb shell input keyevent KEYCODE_BACK
+          sleep 2
+          timeout 10 adb shell input tap 518 1425
+          sleep 3
+          timeout 15 adb exec-out screencap -p > "$RUNNER_TEMP/khattati-smoke/preview.png"
+          timeout 10 adb shell input tap 376 658
+          timeout 10 adb shell input tap 376 658
+          sleep 2
+          timeout 15 adb exec-out screencap -p > "$RUNNER_TEMP/khattati-smoke/full-screen.png"
       - name: Keep actual Android screen captures
         if: always()
         uses: actions/upload-artifact@v4
