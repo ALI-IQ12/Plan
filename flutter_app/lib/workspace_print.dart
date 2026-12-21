@@ -92,7 +92,10 @@ extension _Output on _WorkspaceState {
           appBar: AppBar(
             backgroundColor: const Color(0xff12272f),
             foregroundColor: _white,
-            title: const Text('معاينة الورقة', style: TextStyle(fontFamily: 'ReadexPro', fontSize: 18)),
+            title: const Text(
+              'معاينة الورقة',
+              style: TextStyle(fontFamily: 'ReadexPro', fontSize: 18, color: _white),
+            ),
             actions: [
               IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(c), tooltip: 'إغلاق'),
             ],

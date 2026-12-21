@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:khattati/brand.dart';
 import 'package:khattati/plans.dart';
 import 'package:khattati/workspace_data.dart';
 import 'package:khattati/workspace.dart';
@@ -113,6 +114,7 @@ void main() {
       RepaintBoundary(
         key: key,
         child: MaterialApp(
+          theme: plannerTheme(false),
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar', 'IQ'),
           supportedLocales: const [Locale('ar', 'IQ')],
@@ -185,7 +187,15 @@ void main() {
     expect(find.byKey(const Key('paper-preview')), findsOneWidget);
     await shot(t, 'preview');
     await hit(t, find.text('تكبير'));
+    final title = t.widget<Text>(find.text('معاينة الورقة'));
+    expect(title.style?.color, Colors.white);
     await shot(t, 'zoom');
+    final viewer = t.widget<InteractiveViewer>(find.byType(InteractiveViewer).last);
+    final matrix = viewer.transformationController!;
+    await hit(t, find.byTooltip('تكبير'));
+    expect(matrix.value.getMaxScaleOnAxis(), greaterThan(1));
+    await hit(t, find.text('ملاءمة الشاشة'));
+    expect(matrix.value.isIdentity(), isTrue);
     expect(find.text('ملاءمة الشاشة'), findsOneWidget);
     await hit(t, find.byTooltip('إغلاق'));
     await hit(t, find.textContaining('تصميم الورقة ·'));
