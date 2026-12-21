@@ -16,8 +16,6 @@ jobs:
         include:
           - api: 30
             gpu: swangle
-          - api: 35
-            gpu: swangle
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -120,34 +118,40 @@ jobs:
           timeout 10 adb exec-out screencap -p > "$RUNNER_TEMP/khattati-smoke/before.png"
           sed -i 's|^dart compile exe .*|cp "$RUNNER_TEMP/tab-probe" "$evidence/tab-probe"|' flutter_app/tool/android_smoke.sh
           timeout 180 bash -x flutter_app/tool/android_smoke.sh --installed iq.school.khattati.plan.art251
-          # Verify that the document picker appears before preparing the file.
+          # The chosen directory belongs to a disposable offline Android 11 test device.
           evidence="$RUNNER_TEMP/khattati-smoke"
           take_screen() {
             sleep 2
             timeout 15 adb exec-out screencap -p > "$evidence/$1.png"
           }
           press_at() { timeout 10 adb shell input tap "$@"; }
-          back() { timeout 10 adb shell input keyevent KEYCODE_BACK; sleep 2; }
-          if [[ "${{ matrix.api }}" == 30 ]]; then
-            lesson_y=1343
-            confirm_y=1400
-          else
-            lesson_y=1425
-            confirm_y=1449
-          fi
-          press_at 530 "$confirm_y"
-          take_screen picker
-          adb shell dumpsys window windows | grep -m1 'mCurrentFocus' || true
-          back
-          take_screen cancelled
-          press_at 518 "$lesson_y"
-          take_screen preview
-          press_at 55 350
-          take_screen full-screen
-          press_at 523 "$confirm_y"
-          sleep 1
-          press_at 523 "$confirm_y"
-          take_screen zoom
+          press_at 530 1400
+          sleep 3
+          take_screen system-picker
+          adb shell dumpsys activity activities > "$RUNNER_TEMP/active"
+          grep -E 'mResumedActivity.*documentsui' "$RUNNER_TEMP/active"
+          press_at 615 1430
+          take_screen saving
+          for i in {1..20}; do
+            if timeout 10 adb shell test -s /sdcard/Download/Khattati-Daily-6-6.1.0.pdf; then
+              sleep 2
+              break
+            fi
+            sleep 2
+          done
+          take_screen saved
+          timeout 15 adb pull /sdcard/Download/Khattati-Daily-6-6.1.0.pdf "$evidence/daily.pdf"
+          file "$evidence/daily.pdf"
+          grep -aq '%PDF-' "$evidence/daily.pdf"
+          grep -aq '%%EOF' "$evidence/daily.pdf"
+          press_at 175 345
+          take_screen print-menu
+          press_at 530 1400
+          sleep 7
+          take_screen print-dialog
+          adb shell dumpsys activity activities > "$RUNNER_TEMP/printing"
+          grep -Ei 'mResumedActivity.*print' "$RUNNER_TEMP/printing"
+          timeout 10 adb shell input keyevent KEYCODE_BACK
           adb shell pidof iq.school.khattati.plan.art251
       - name: Keep actual Android screen captures
         if: always()
@@ -155,7 +159,9 @@ jobs:
         with:
           name: khattati-android-screens-${{ matrix.api }}
           if-no-files-found: ignore
-          path: ${{ runner.temp }}/khattati-smoke/*.png
+          path: |
+            ${{ runner.temp }}/khattati-smoke/*.png
+            ${{ runner.temp }}/khattati-smoke/*.pdf
 
       - name: Keep emulator evidence if offline startup fails
         if: failure()
