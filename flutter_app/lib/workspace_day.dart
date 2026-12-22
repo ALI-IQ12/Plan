@@ -5,23 +5,17 @@ extension _Day on _WorkspaceState {
     l.kind == 'درس' ? 'الدرس ${number(l.index)}' : l.kind,
     if (l.book > 0) 'ص ${number(l.book)}${l.id == '6.1.3' ? ' – ١٦' : ''}',
   ].join(' · ');
-  Widget dailyView() {
-    final side = [miniCalendar(), if (table.rows.any((r) => r.late(m.today))) lateCard()];
-    if (width > 860) return pairColumns(list([hero(), paperPanel(false)]), list([dates(), ...side]));
-    return list([hero(), dates(), paperPanel(false), ...side]);
-  }
-
   Widget dailyGradeButton() {
     final grade = gradeName(m.grade);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 246),
       child: tap(
         SizedBox(
-          height: 52,
+          height: 48,
           child: Row(
             children: [
               if (!small) ...[
-                const Icon(Icons.school_outlined, size: 22, color: _teal),
+                Icon(Icons.school_outlined, size: 22, color: primary),
                 const SizedBox(width: 7),
               ],
               Expanded(
@@ -33,307 +27,429 @@ extension _Day on _WorkspaceState {
                       child: Row(
                         children: [
                           if (small) ...[
-                            const Icon(Icons.school_outlined, size: 14, color: _teal),
+                            Icon(Icons.school_outlined, size: 14, color: primary),
                             const SizedBox(width: 4),
                           ],
-                          Flexible(child: fit('الرياضيات', size: 10.5, color: _teal)),
+                          Flexible(child: fit('الرياضيات', size: 10.5, color: primary)),
                         ],
                       ),
                     ),
-                    Flexible(flex: 2, child: fit(grade, size: 14, weight: 7, color: const Color(0xff103c3d))),
+                    Flexible(
+                      flex: 2,
+                      child: fit(grade, size: small ? 11.5 : 12.5, weight: 7, color: const Color(0xff143c40)),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(_down, size: 22, color: _teal),
+              Icon(_down, size: 22, color: primary),
             ],
           ),
         ),
         pickGrade,
         key: const Key('daily-grade'),
         hint: 'تغيير الصف الدراسي، $grade، الرياضيات',
-        fill: const Color(0xfff4fffb),
+        fill: const Color(0xfff5fffc),
         radius: 13,
         pad: const EdgeInsets.symmetric(horizontal: 9),
       ),
     );
   }
 
-  Widget hero() {
-    final l = m.lesson, idx = m.lessons.indexOf(l), marked = m.bookmarks.contains(l.id);
-    final focus = table.focus(m.today), stamp = focus?.date;
-    const glass = Color(0x17ffffff), line = Color(0x40ffffff);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xff108e83), Color(0xff087069), Color(0xff06474c)],
-              ),
+  Widget dailyView() {
+    final focus = table.focus(m.today);
+    return board(
+      {
+        'hero': hero,
+        'times': dates,
+        'paper': () => paperPanel(false),
+        'progress': progress,
+        'mini': miniCalendar,
+        if (table.rows.any((r) => r.late(m.today))) 'late': lateCard,
+      },
+      after: [
+        if (focus != null && focus.lesson != m.lesson)
+          card([
+            title(
+              focus.date == m.today ? 'حصة اليوم' : 'الحصة القادمة',
+              _calendar,
+              btn('فتح الدرس', () => openLesson(focus.lesson, focus.session), link: true),
             ),
-            child: LayoutBuilder(
-              builder: (_, b) => Stack(
+            txt('${focus.lesson.title} · ${sessionDate(focus.date)}', size: 12, color: muted),
+          ]),
+        if (hidden(0, 'times')) btn('ضبط اليومية', settings, symbol: Icons.tune),
+      ],
+    );
+  }
+
+  Widget hero() {
+    final l = m.lesson,
+        idx = m.lessons.indexOf(l),
+        marked = m.bookmarks.contains(l.id),
+        total = m.lessons.length;
+    const glass = Color(0x14ffffff), line = Color(0x54ffffff);
+    void step(int n) {
+      if (idx + n >= 0 && idx + n < total) openLesson(m.lessons[idx + n]);
+    }
+
+    return swipe(
+      step,
+      ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [high, primary, deep],
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (_, b) {
+              final narrow = b.maxWidth < 380;
+              return Stack(
                 children: [
                   const Positioned.fill(child: CustomPaint(painter: _GridArt())),
                   Positioned(
-                    left: b.maxWidth * .005,
-                    top: 7,
-                    height: 125,
-                    width: b.maxWidth * .38,
+                    left: b.maxWidth * .015,
+                    top: 16,
+                    height: narrow ? 115 : 133,
+                    width: b.maxWidth * .37,
                     child: Image.asset('assets/planner.webp', fit: BoxFit.contain),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(15, 13, 15, 16),
+                    padding: EdgeInsets.fromLTRB(narrow ? 15 : 20, 15, narrow ? 15 : 20, 9),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(width: b.maxWidth * .57, child: dailyGradeButton()),
+                            if (taught(l) == l.sessions.length)
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 7),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xffd6fae8),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const FittedBox(
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.check_circle_outline, size: 15, color: Color(0xff0f6946)),
+                                        Text(
+                                          ' مكتمل',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xff0f6946),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         SizedBox(
-                          width: b.maxWidth * .60,
+                          width: b.maxWidth * .62,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              dailyGradeButton(),
-                              const SizedBox(height: 8),
-                              txt(l.title, size: small ? 19 : 22, color: _white, weight: 7, height: 1.5),
-                              const SizedBox(height: 3),
+                              txt(
+                                l.title,
+                                size: narrow ? (b.maxWidth * .058).clamp(18, 22) : 24,
+                                color: _white,
+                                weight: 7,
+                                height: 1.5,
+                              ),
+                              const SizedBox(height: 5),
                               txt(
                                 '${l.chapterName}  •  ${reference(l)}',
-                                color: const Color(0xffe0f8f4),
-                                size: 11.5,
-                                height: 1.7,
+                                color: const Color(0xffe5fffa),
+                                size: narrow ? 11.5 : 12.5,
+                                height: 1.65,
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            children: [
-                              btn(
+                        const SizedBox(height: 15),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 4,
+                              child: btn(
                                 'تغيير الدرس',
                                 pickLesson,
                                 symbol: Icons.search,
-                                fill: const Color(0xffffdc91),
-                                color: const Color(0xff12383c),
+                                fill: const Color(0xffffdd94),
+                                color: const Color(0xff14383c),
                                 weight: 7,
-                                pad: 14,
+                                h: 42,
+                                pad: 6,
+                                size: 13,
                               ),
-                              for (final b in [
-                                icon(
-                                  marked ? Icons.bookmark : Icons.bookmark_outline,
-                                  marked ? 'إزالة من المحفوظات' : 'حفظ الدرس',
-                                  () => bookmark(l),
-                                  size: 44,
-                                  color: marked ? const Color(0xffffdc91) : _white,
-                                  fill: glass,
-                                  border: line,
+                            ),
+                            _space,
+                            icon(
+                              marked ? Icons.bookmark : Icons.bookmark_outline,
+                              marked ? 'إزالة من المحفوظات' : 'حفظ الدرس',
+                              () => bookmark(l),
+                              size: 42,
+                              color: marked ? const Color(0xffffdc91) : _white,
+                              fill: glass,
+                              border: line,
+                            ),
+                            const Spacer(),
+                            icon(
+                              Icons.chevron_right,
+                              'الموضوع السابق',
+                              idx > 0 ? () => step(-1) : null,
+                              size: 42,
+                              color: _white,
+                              fill: glass,
+                              border: line,
+                            ),
+                            const SizedBox(width: 6),
+                            icon(
+                              Icons.chevron_left,
+                              'الموضوع التالي',
+                              idx + 1 < total ? () => step(1) : null,
+                              size: 42,
+                              color: _white,
+                              fill: glass,
+                              border: line,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            tap(
+                              SizedBox(
+                                height: 29,
+                                child: Row(
+                                  children: [
+                                    fit(
+                                      'الموضوع ${number(idx + 1)} من ${number(total)}',
+                                      size: 11,
+                                      color: _white,
+                                    ),
+                                    Icon(_down, color: _white, size: 15),
+                                  ],
                                 ),
-                                icon(
-                                  Icons.chevron_right,
-                                  'الموضوع السابق',
-                                  idx > 0 ? () => openLesson(m.lessons[idx - 1]) : null,
-                                  size: 44,
-                                  color: _white,
-                                  fill: glass,
-                                  border: line,
-                                ),
-                                icon(
-                                  Icons.chevron_left,
-                                  'الموضوع التالي',
-                                  idx < m.lessons.length - 1 ? () => openLesson(m.lessons[idx + 1]) : null,
-                                  size: 44,
-                                  color: _white,
-                                  fill: glass,
-                                  border: line,
-                                ),
-                              ]) ...[const SizedBox(width: 7), b],
-                            ],
-                          ),
+                              ),
+                              jumpLesson,
+                              key: const Key('jump-topic'),
+                            ),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: LinearProgressIndicator(
+                                value: (idx + 1) / total,
+                                minHeight: 5,
+                                backgroundColor: const Color(0x35ffffff),
+                                color: const Color(0xffffdc8e),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            decoration: BoxDecoration(
-              color: panel,
-              border: Border.all(color: edge),
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: tap(
-                    Row(
-                      children: [
-                        if (stamp != null) ...[
-                          Container(
-                            width: 62,
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(10)),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                txt(number(stamp.day), color: accent, weight: 7, size: 15),
-                                fit(months[stamp.month - 1], color: accent, size: 10),
-                              ],
-                            ),
-                          ),
-                          _space,
-                        ],
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (focus != null)
-                                fit(
-                                  '${stamp == m.today
-                                      ? (m.plan['ref'] == null || m.plan['ref'] == '' ? 'حصة اليوم' : 'حصة المتابعة')
-                                      : focus.late(m.today)
-                                      ? 'حصة متأخرة'
-                                      : 'الحصة القادمة'} · ${focus.label}',
-                                  size: 11,
-                                  color: muted,
-                                  weight: 4,
-                                ),
-                              txt(
-                                focus?.lesson.title ??
-                                    (table.missing > 0 ? 'راجع الحصص غير المجدولة' : 'اكتمل تدريس المنهج'),
-                                weight: 7,
-                                lines: 1,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    () => focus == null ? navigate(1) : openLesson(focus.lesson, focus.session),
-                  ),
-                ),
-                _space,
-                btn(
-                  'أسبوعي',
-                  () => showWeek(stamp ?? m.today),
-                  symbol: _calendar,
-                  fill: soft,
-                  color: accent,
-                  size: 11.5,
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget dates() => card([
-    title(
-      'مواعيد الدرس',
-      _calendar,
-      btn('ضبط اليومية', settings, symbol: Icons.tune, h: 28, size: 11, color: accent, fill: soft),
-    ),
-    const SizedBox(height: 10),
-    tap(
-      SizedBox(
-        height: 40,
-        child: Row(
+  Widget dates() {
+    final folded = prefs['foldDates'] == true;
+    return card([
+      title(
+        'مواعيد الدرس',
+        _calendar,
+        Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.schedule, size: 18, color: accent),
-            const SizedBox(width: 5),
-            txt('بداية الدوام', size: 12, color: accent, weight: 5),
-            const Spacer(),
-            Flexible(flex: 4, child: fit(sessionDate(table.start), size: 12, color: accent)),
-            const SizedBox(width: 5),
-            Icon(_edit, size: 15, color: accent),
+            btn(
+              'أسبوعي',
+              () => showWeek(m.slot(m.lesson, 1).date ?? table.start),
+              symbol: _calendar,
+              fill: soft,
+              color: accent,
+              h: 33,
+              size: 11.5,
+              pad: 9,
+            ),
+            icon(
+              folded ? _down : Icons.keyboard_arrow_up,
+              folded ? 'عرض الحصص' : 'طي الحصص',
+              () => change(() => prefs['foldDates'] = !folded),
+              size: 37,
+              color: muted,
+            ),
           ],
         ),
       ),
-      settings,
-      fill: soft,
-      pad: const EdgeInsets.symmetric(horizontal: 10),
-    ),
-    const SizedBox(height: 10),
-    if (m.lesson.singleSession) sessionCard(1) else duo(sessionCard(1), sessionCard(2)),
-    if (table.missing > 0) shortage(),
-    if (width > 860) ...[_gap, progress()],
-  ], padding: 12);
-  Widget sessionCard(int i) {
-    final r = m.slot(m.lesson, i), on = i == m.session;
-    return Container(
-      height: 67,
-      padding: const EdgeInsets.only(right: 8, left: 1),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: on ? const Color(0xff51c7b7) : edge),
-        color: on ? soft.withValues(alpha: .5) : panel,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: tap(
-              SizedBox(
-                height: 62,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      children: [
-                        if (r.taught) Icon(Icons.check_circle_outline, size: 13, color: accent),
-                        Flexible(child: fit(r.label, weight: 7)),
-                      ],
-                    ),
-                    fit(
-                      r.date == null
-                          ? 'غير مجدولة'
-                          : '${weekdays[r.date!.weekday % 7]}، ${shortDate(r.date!)}',
-                      size: 10.5,
-                      color: muted,
-                      weight: 4,
-                    ),
-                  ],
+      if (!folded) ...[
+        const SizedBox(height: 7),
+        if (m.lesson.singleSession) sessionCard(1) else duo(sessionCard(1), sessionCard(2)),
+        const SizedBox(height: 5),
+        tap(
+          SizedBox(
+            height: 34,
+            child: Row(
+              children: [
+                Icon(Icons.tune, size: 17, color: accent),
+                const SizedBox(width: 7),
+                txt('بداية الدوام', size: 11.5, color: muted, weight: 5),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: fit(sessionDate(table.start), size: 11.5),
+                  ),
                 ),
-              ),
-              () => change(() => m.session = i),
+                Icon(Icons.chevron_left, size: 17, color: accent, textDirection: TextDirection.ltr),
+              ],
             ),
           ),
-          icon(Icons.more_horiz, 'خيارات ${r.label}', () => when(r), color: muted, size: 36),
-        ],
+          settings,
+        ),
+        if (table.missing > 0) shortage(),
+      ],
+    ], padding: 11);
+  }
+
+  (Color, Color) tones(String name) => switch (name) {
+    'good' => (Color(dark ? 0xff75e9bf : 0xff167455), Color(dark ? 0xff123c37 : 0xffe4f7ed)),
+    'late' => (Color(dark ? 0xffffb482 : 0xffb0511e), Color(dark ? 0xff49312b : 0xfffff0e5)),
+    'today' => (Color(dark ? 0xffffda75 : 0xff8c5a05), Color(dark ? 0xff483c22 : 0xfffff5d4)),
+    'exam' => (Color(dark ? 0xffcbb2ff : 0xff7051ae), Color(dark ? 0xff352e50 : 0xfff0eaff)),
+    'official' => (Color(dark ? 0xffffaab9 : 0xffb23a5b), Color(dark ? 0xff4b2b38 : 0xffffecf0)),
+    'review' => (Color(dark ? 0xff8bcef0 : 0xff12699d), Color(dark ? 0xff123853 : 0xffe3f3ff)),
+    'off' => (muted, bg),
+    _ => (accent, soft),
+  };
+  Widget sessionCard(int i) {
+    final r = m.slot(m.lesson, i), single = m.lesson.singleSession;
+    final (state, label) = r.taught
+        ? ('good', 'منجزة')
+        : r.date == m.today
+        ? ('today', 'اليوم')
+        : r.late(m.today)
+        ? ('late', 'متأخرة')
+        : ('next', r.date == null ? 'بلا موعد' : 'مجدولة');
+    final (tone, tint) = tones(state);
+    final info = tap(
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: fit(r.label, size: 12, weight: 7)),
+                const SizedBox(width: 3),
+                CircleAvatar(radius: 3, backgroundColor: tone),
+                const SizedBox(width: 4),
+                fit(label, color: tone, size: 10),
+              ],
+            ),
+            const SizedBox(height: 3),
+            fit(
+              r.date == null ? 'غير مجدولة' : '${weekdays[r.date!.weekday % 7]}، ${shortDate(r.date!)}',
+              size: 11.5,
+              color: tone,
+            ),
+          ],
+        ),
       ),
+      () => when(r),
+      hint: 'خيارات ${r.label}',
+    );
+    final record = btn(
+      r.taught ? 'إلغاء الإنجاز' : 'تسجيل الإنجاز',
+      r.date == null ? null : () => toggle(r),
+      symbol: r.taught ? Icons.check : Icons.task_alt,
+      color: tone,
+      size: 11,
+      h: 34,
+      link: true,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: tint,
+        border: Border.all(color: tone.withValues(alpha: .22)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: single
+          ? Row(
+              children: [
+                Expanded(child: info),
+                _space,
+                record,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                Divider(height: 1, color: tone.withValues(alpha: .16)),
+                record,
+              ],
+            ),
     );
   }
 
   Widget progress() {
     final n = table.rows.where((r) => r.taught).length, t = table.rows.length;
-    return list([
+    return card([
       Row(
         children: [
-          txt('إنجاز المنهج', weight: 7),
-          const Spacer(),
-          txt('${number((n * 100 / t).round())}٪', color: accent),
+          SizedBox.square(
+            dimension: 52,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: CircularProgressIndicator(
+                      value: n / t,
+                      color: high,
+                      backgroundColor: soft,
+                      strokeWidth: 5,
+                    ),
+                  ),
+                ),
+                fit('${number((n * 100 / t).round())}٪', size: 12, color: accent, weight: 7),
+              ],
+            ),
+          ),
+          _space,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                fit('إنجاز المنهج', size: 15, weight: 7),
+                fit('${number(n)} من ${number(t)} حصة', size: 11, color: muted),
+              ],
+            ),
+          ),
+          btn('التقويم', () => navigate(2), symbol: _calendar, link: true),
         ],
       ),
-      LinearProgressIndicator(
-        value: n / t,
-        backgroundColor: soft,
-        color: accent,
-        minHeight: 7,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      txt('${number(n)} من ${number(t)} حصة', color: muted, size: 12),
-    ], gap: 8);
+    ]);
   }
 
   Widget editor() {
@@ -341,12 +457,9 @@ extension _Day on _WorkspaceState {
     final r = m.slot(m.lesson, m.session == 2 ? 2 : 1);
     final hidden = all.where((p) => p.hidden).length;
     return card([
-      paperHeading(false),
+      const SizedBox(height: 42),
       _gap,
-      duo(
-        btn('معاينة الدرس', () => preview(false), symbol: Icons.visibility_outlined, pad: 6),
-        btn('طباعة الصف كاملًا', () => preview(false, course: true), symbol: _print, solid: true, pad: 5),
-      ),
+      editingBar(all),
       const SizedBox(height: 10),
       Container(
         decoration: BoxDecoration(
@@ -452,8 +565,14 @@ extension _Day on _WorkspaceState {
                   if (await confirm(
                     'استعادة الأصل',
                     'تُستعاد فقرات هذا الدرس وتُحذف التعديلات والإضافات الخاصة به.',
-                  ))
-                    change(() => m.edits.remove(m.lesson.id));
+                  )) {
+                    recordEdit();
+                    update(() {
+                      m.edits.remove(m.lesson.id);
+                      editRevision++;
+                    });
+                    saveEdit();
+                  }
                 },
           symbol: Icons.restore,
           link: true,
@@ -492,7 +611,7 @@ extension _Day on _WorkspaceState {
         final a = all.indexOf(p), b = all.indexOf(parts[j]);
         all[a] = all[b];
         all[b] = p;
-        change(() => m.saveParts(all));
+        writeParts(all);
       }
 
       final glyph = switch (p.id) {
@@ -514,6 +633,10 @@ extension _Day on _WorkspaceState {
         'goal' || 'example' || 'ex1' || 'ex2' => const Color(0xff3071ae),
         _ => accent,
       };
+      if (!manage) {
+        result.add(richPart(all, p, glyph, tone));
+        continue;
+      }
       result.add(
         Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -523,28 +646,10 @@ extension _Day on _WorkspaceState {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!manage) ...[
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: .1),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(glyph, color: tone, size: 19),
-                ),
-                _space,
-              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    txt(entryTitle(p.item), weight: 7, size: 14, color: p.hidden ? muted : ink),
-                    if (!manage) ...[
-                      txt(p.item.text, size: 13, height: 1.95),
-                      if (p.item.figure != null) Image.asset(p.item.figure!.asset),
-                    ],
-                  ],
+                  children: [txt(entryTitle(p.item), weight: 7, size: 14, color: p.hidden ? muted : ink)],
                 ),
               ),
               if (manage) ...[
@@ -561,7 +666,7 @@ extension _Day on _WorkspaceState {
                       hidden: !p.hidden,
                       custom: p.custom,
                     );
-                    change(() => m.saveParts(all));
+                    writeParts(all);
                   },
                   size: 34,
                 ),
@@ -587,14 +692,14 @@ class _GridArt extends CustomPainter {
       ]);
     for (double x = 0; x < size.width; x += 24) c.drawLine(Offset(x, 0), Offset(x, size.height), p);
     for (double y = 0; y < size.height; y += 24) c.drawLine(Offset(0, y), Offset(size.width, y), p);
-    final center = Offset(size.width * .20, size.height * .63);
-    c.drawCircle(center, 66, Paint()..color = const Color(0x1f70f6d2));
+    final center = Offset(size.width * .20, size.height * .32);
+    c.drawCircle(center, 66, Paint()..color = const Color(0x13ffffff));
     c.drawCircle(
       center,
       79,
       Paint()
         ..style = PaintingStyle.stroke
-        ..color = const Color(0x38b4ffea),
+        ..color = const Color(0x2affffff),
     );
   }
 

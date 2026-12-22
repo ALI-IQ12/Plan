@@ -230,13 +230,15 @@ void main() {
   }
 
   Future<void> hit(WidgetTester t, Finder f) async {
-    await t.ensureVisible(f.first);
-    await t.pumpAndSettle();
-    await t.tap(f.first);
+    if (f.first.hitTestable().evaluate().isEmpty) {
+      await Scrollable.ensureVisible(t.element(f.first), alignment: .45);
+      await t.pumpAndSettle();
+    }
+    await t.tap(f.first.hitTestable());
     await t.pumpAndSettle();
   }
 
-  for (final w in [320, 390, 430, 920]) {
+  for (final w in [320, 390, 430, 920, 1024, 1360]) {
     testWidgets('native tabs and plan-specific controls $w', (t) async {
       await start(t, w.toDouble());
       for (final p in [0, 1, 2]) {
@@ -275,12 +277,15 @@ void main() {
       await shot(t, 'design-$dark');
       await hit(t, design);
       expect(find.textContaining('٤٧ تصميمًا'), findsOneWidget);
+      await shot(t, 'gallery-$dark');
       await hit(t, find.text(paperStyles.first.name).last);
+      expect(find.descendant(of: design, matching: find.text(paperStyles.first.name)), findsNothing);
+      await hit(t, find.text('اعتماد التصميم'));
       expect(find.descendant(of: design, matching: find.text(paperStyles.first.name)), findsOneWidget);
       await hit(t, find.byKey(const Key('nav-1')));
       expect(find.text(gradeName(6)), findsWidgets);
-      expect(find.textContaining('تصميم الورقة ·'), findsOneWidget);
-      expect(find.text('ضبط الدوام'), findsOneWidget);
+      expect(find.byKey(const Key('annual-design')), findsOneWidget);
+      expect(find.bySemanticsLabel('إعدادات الدوام'), findsWidgets);
       expect(t.takeException(), isNull);
     });
   }
@@ -340,12 +345,12 @@ void main() {
     await t.pumpAndSettle();
     await hit(t, find.text('جمع الأعداد الصحيحة').last);
     await hit(t, find.text('تعديل الخطة'));
-    await hit(t, find.text('معاينة الدرس'));
+    await hit(t, find.text('معاينة'));
     expect(find.byKey(const Key('paper-preview')), findsOneWidget);
     await shot(t, 'preview');
     await hit(t, find.text('تكبير'));
     final title = t.widget<Text>(find.text('معاينة الورقة'));
-    expect(title.style?.color, Colors.white);
+    expect(title.style?.color, const Color(0xff14323c));
     await shot(t, 'zoom');
     final viewer = t.widget<InteractiveViewer>(find.byType(InteractiveViewer).last);
     final matrix = viewer.transformationController!;
@@ -358,6 +363,91 @@ void main() {
     await hit(t, find.textContaining('تصميم الورقة ·').last);
     expect(find.textContaining('٤٧ تصميمًا'), findsOneWidget);
     await shot(t, 'gallery');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Blue workspace, edition preview, touch, formatting and history', (t) async {
+    await start(t, 390);
+    final data = t.widget<Workspace>(find.byType(Workspace)).data!;
+    expect(
+      Theme.of(t.element(find.byKey(const Key('daily-grade')))).colorScheme.primary,
+      const Color(0xff1764a1),
+    );
+    await hit(t, find.byKey(const Key('jump-topic')));
+    await t.enterText(find.byKey(const Key('topic-number')), '٤');
+    await t.pumpAndSettle();
+    await hit(t, find.text('انتقال'));
+    expect(data.lesson.id, '6.1.3');
+    await hit(t, find.byKey(const Key('nav-0')));
+    await shot(t, 'blue');
+    await t.drag(find.text('جمع الأعداد الصحيحة').first, const Offset(140, 0));
+    await t.pumpAndSettle();
+    expect(data.lesson.id, '6.1.4');
+    await hit(t, find.bySemanticsLabel('الموضوع السابق'));
+    await hit(t, find.bySemanticsLabel('طي الحصص'));
+    expect(find.text('بداية الدوام'), findsNothing);
+    await hit(t, find.bySemanticsLabel('عرض الحصص'));
+    await hit(t, find.bySemanticsLabel('وضع التركيز'));
+    expect(find.byKey(const Key('nav-0')), findsNothing);
+    await shot(t, 'focus');
+    await hit(t, find.byKey(const Key('inline-0')));
+    await hit(t, find.byTooltip('التالي'));
+    expect(data.lesson.id, '6.1.4');
+    await hit(t, find.byTooltip('السابق'));
+    await hit(t, find.byTooltip('تكبير'));
+    expect(find.text('١٥٠٪'), findsOneWidget);
+    await shot(t, 'reader');
+    await hit(t, find.byTooltip('إغلاق'));
+    await hit(t, find.text('تعديل الخطة'));
+    await hit(t, find.byKey(const Key('fold-goal')));
+    await shot(t, 'editor');
+    await hit(t, find.bySemanticsLabel('غامق'));
+    await hit(t, find.bySemanticsLabel('تسطير'));
+    await hit(t, find.bySemanticsLabel('أزرق'));
+    expect(data.formats['goal']['bold'], true);
+    await t.enterText(find.byType(TextFormField), 'تعديل نص الفقرة');
+    await t.pumpAndSettle();
+    await hit(t, find.bySemanticsLabel('تراجع'));
+    expect(data.parts(data.sheet(data.lesson)).first.item.text, isNot('تعديل نص الفقرة'));
+    await hit(t, find.bySemanticsLabel('إعادة'));
+    final saved = WorkspaceData(catalog, clone(data.db));
+    expect(saved.parts(saved.sheet(saved.lesson)).first.item.text, 'تعديل نص الفقرة');
+    expect(saved.formats['goal']['color'], 'navy');
+    await hit(t, find.text('العودة للورقة'));
+    await shot(t, 'edited');
+    expect(t.takeException(), isNull);
+  });
+  testWidgets('Annual months and weeks, calendar sheet, personalization', (t) async {
+    await start(t, 360);
+    await hit(t, find.byKey(const Key('nav-1')));
+    await hit(t, find.byKey(const Key('month-4')));
+    await shot(t, 'april');
+    expect(find.text('الصفحة ٢ من ٢'), findsOneWidget);
+    await hit(t, find.text('تعديل الخطة'));
+    expect(find.text('الأسبوع الأول'), findsOneWidget);
+    await hit(t, find.text('الأسبوع الثاني'));
+    await shot(t, 'weeks');
+    await hit(t, find.byKey(const Key('nav-2')));
+    await hit(t, find.text('أسبوعي'));
+    await shot(t, 'weekly');
+    await hit(t, find.byKey(const Key('date-2026-09-27')));
+    expect(find.text('خيارات الحصة'), findsWidgets);
+    await shot(t, 'date');
+    await hit(t, find.text('تمّ'));
+    await hit(t, find.byKey(const Key('nav-0')));
+    await hit(t, find.bySemanticsLabel('تخصيص الواجهة'));
+    await shot(t, 'prefs');
+    await hit(t, find.text('داكن'));
+    await hit(t, find.text('كبير'));
+    await hit(t, find.byKey(const Key('hue-plum')));
+    await hit(t, find.bySemanticsLabel('رفع مواعيد الدرس'));
+    await hit(t, find.bySemanticsLabel('إخفاء أو إظهار التقويم المصغّر'));
+    await hit(t, find.text('تمّ'));
+    expect(
+      t.getTopLeft(find.text('مواعيد الدرس')).dy,
+      lessThan(t.getTopLeft(find.byKey(const Key('daily-grade'))).dy),
+    );
+    await shot(t, 'purple');
     expect(t.takeException(), isNull);
   });
 }

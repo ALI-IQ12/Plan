@@ -458,11 +458,13 @@ class WorkspaceData {
     return result;
   }
 
+  Json get formats => readMap(readMap(edits[lesson.id])['fmt']);
   void saveParts(List<Part> parts) {
     final current = sheet(lesson);
     final src = originals(current);
     edits[lesson.id] = {
       'style': current.style.name,
+      if (formats.isNotEmpty) 'fmt': formats,
       'items': [
         for (final part in parts)
           <String, dynamic>{

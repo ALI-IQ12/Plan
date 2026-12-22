@@ -21,7 +21,24 @@ const _footerHeight = 52.5;
 double _bottom(PaperStyle style) => style.fullWidth ? _footerHeight + 3 : 24.0;
 
 typedef _Draw = void Function(Canvas canvas, double y);
-typedef _Cell = ({String text, double width, Color background, bool bold});
+
+class ParagraphLook {
+  const ParagraphLook([this.data = const {}]);
+  final Map<String, dynamic> data;
+  bool get bold => data['bold'] == true;
+  TextDecoration get decoration => data['line'] == true ? TextDecoration.underline : TextDecoration.none;
+  TextAlign get align => data['align'] == 'center' ? TextAlign.center : TextAlign.right;
+  Color? get color => switch (data['color']) {
+    'teal' => const Color(0xff087668),
+    'navy' => const Color(0xff1a5483),
+    'brick' => const Color(0xffa04731),
+    _ => null,
+  };
+  double get scale =>
+      const [.9, 1.0, 1.15, 1.3].contains(data['scale']) ? (data['scale'] as num).toDouble() : 1.0;
+}
+
+typedef _Cell = ({String text, double width, Color background, bool bold, ParagraphLook look});
 
 class _Band {
   const _Band(this.height, this.draw, {this.figure});
@@ -47,8 +64,18 @@ class _PaperArea {
 }
 
 class PlanPaper {
-  const PlanPaper._(this.title, this._bands, this.page, this.style, this._area, [this.lessonIds = const {}]);
+  const PlanPaper._(
+    this.title,
+    this._bands,
+    this.page,
+    this.style,
+    this._area, [
+    this.lessonIds = const {},
+    this.monthAreas = const {},
+  ]);
   final Set<String> lessonIds;
+  // Normalized page coordinates for selection overlays, never drawn into a PDF.
+  final Map<String, Rect> monthAreas;
   final String title;
   final List<_Band> _bands;
   final int page;
@@ -194,8 +221,10 @@ class PaperLayout {
     PaperMargins? margins,
     PaperStyle? paper,
     bool dateFields = true,
+    Map<String, dynamic> formats = const {},
     List<({String id, int session, Entry item})>? edited,
   }) {
+    ParagraphLook look(String id) => ParagraphLook(readMap(formats[id]));
     final area = _PaperArea(margins ?? sheet.settings.margins);
     final style = paper ?? sheet.settings.paper;
     final color = Color(style.main);
@@ -216,10 +245,10 @@ class PaperLayout {
           final head = [_session(sheet, style, second: n == 2, dateFields: dateFields)];
           if (n == 1 &&
               items.take(4).map((p) => p.id).join(',') == 'goal,idea,materials,words' &&
-              items.take(4).every((p) => p.item.text.length < 250)) {
+              items.take(4).every((p) => p.item.text.length < 250 && p.item.text.split('\n').length < 10)) {
             head.addAll([
-              _pair(items[0].item, items[2].item, style),
-              _pair(items[1].item, items[3].item, style),
+              _pair(items[0].item, items[2].item, style, look(items[0].id), look(items[2].id)),
+              _pair(items[1].item, items[3].item, style, look(items[1].id), look(items[3].id)),
             ]);
             items.removeRange(0, 4);
           }
@@ -244,7 +273,14 @@ class PaperLayout {
             }
             final example = const ['example', 'ex1', 'ex2'].contains(part.id);
             void append(Entry item) {
-              final band = step(item, label: single == null, example: example);
+              final band = _step(
+                item,
+                label: single == null,
+                example: example,
+                color: color,
+                compact: compact,
+                look: look(part.id),
+              );
               if (band.height > 400 && item.text.length > 1) {
                 final split = item.text.characters.length ~/ 2;
                 if (split > 0) {
@@ -472,8 +508,15 @@ _Band _session(DailySheet sheet, PaperStyle style, {required bool second, requir
   ]);
 }
 
-_Band _pair(Entry start, Entry end, PaperStyle style) => _grid([
-  for (final item in [start, end]) _cell('${item.label}  /  ${item.text}', a4.width / 2, Color(style.light)),
+_Band _pair(
+  Entry start,
+  Entry end,
+  PaperStyle style, [
+  ParagraphLook first = const ParagraphLook(),
+  ParagraphLook second = const ParagraphLook(),
+]) => _grid([
+  for (final (i, item) in [start, end].indexed)
+    _cell('${item.label}  /  ${item.text}', a4.width / 2, Color(style.light), look: i == 0 ? first : second),
 ], line: Color(style.line));
 
 _Band _section(String title, PaperStyle style, {required bool compact}) {
@@ -520,6 +563,7 @@ _Band _step(
   required bool compact,
   bool label = true,
   bool example = false,
+  ParagraphLook look = const ParagraphLook(),
   required Color color,
 }) {
   final size = compact ? 9.8 : 11.5;
@@ -532,7 +576,7 @@ _Band _step(
   // Keep the book's original diagrams and inline symbols at the text baseline scale.
   final scale = size / 14;
   final valueHeight = figure == null
-      ? _height(item.text, valueWidth, size: size, bold: false)
+      ? _height(item.text, valueWidth, size: size * look.scale, bold: look.bold)
       : figure.height * scale;
   final h = (titleHeight > valueHeight ? titleHeight : valueHeight) + padding * 2;
   return _Band(
@@ -553,7 +597,19 @@ _Band _step(
           color: color,
         );
       }
-      if (figure == null) _paintText(canvas, item.text, 11, y + padding, valueWidth, size: size);
+      if (figure == null)
+        _paintText(
+          canvas,
+          item.text,
+          11,
+          y + padding,
+          valueWidth,
+          size: size * look.scale,
+          bold: look.bold,
+          color: look.color ?? _ink,
+          align: look.align,
+          decoration: look.decoration,
+        );
       _rule(canvas, Offset(0, y + h), Offset(a4.width, y + h), _rules.withValues(alpha: .55));
     },
     figure: figure == null
@@ -667,15 +723,20 @@ _Band _annualColumns(PaperStyle style) => _grid(
   minimum: 25,
 );
 
-_Cell _cell(String text, double width, Color background, {bool bold = false}) =>
-    (text: text, width: width, background: background, bold: bold);
+_Cell _cell(
+  String text,
+  double width,
+  Color background, {
+  bool bold = false,
+  ParagraphLook look = const ParagraphLook(),
+}) => (text: text, width: width, background: background, bold: bold || look.bold, look: look);
 
 _Band _grid(List<_Cell> cells, {Color color = _ink, Color line = _rules, double minimum = 18}) {
   const padding = 6.0;
   const font = 9.7;
   var height = minimum;
   for (final cell in cells) {
-    final h = _height(cell.text, cell.width - 2 * padding, size: font, bold: cell.bold) + 7;
+    final h = _height(cell.text, cell.width - 2 * padding, size: font * cell.look.scale, bold: cell.bold) + 7;
     if (h > height) height = h;
   }
   return _Band(height, (canvas, y) {
@@ -697,8 +758,10 @@ _Band _grid(List<_Cell> cells, {Color color = _ink, Color line = _rules, double 
         x + padding,
         y + 3,
         cell.width - 2 * padding,
-        size: font,
-        color: color,
+        size: font * cell.look.scale,
+        color: cell.look.color ?? color,
+        align: cell.look.align,
+        decoration: cell.look.decoration,
         bold: cell.bold,
       );
     }
@@ -709,7 +772,14 @@ final _numericRun = RegExp(
   r'\u2066[^\u2069]*\u2069|\(?[+−]?[٠-٩0-9]+(?:[٫.][٠-٩0-9]+)?\)?(?: *[−+×÷=<>] *\(?[+−]?[٠-٩0-9]+(?:[٫.][٠-٩0-9]+)?\)?)+|[+−][٠-٩0-9]+',
 );
 
-TextPainter _text(String text, double size, bool bold, Color color, TextAlign align) => TextPainter(
+TextPainter _text(
+  String text,
+  double size,
+  bool bold,
+  Color color,
+  TextAlign align, [
+  TextDecoration decoration = TextDecoration.none,
+]) => TextPainter(
   text: TextSpan(
     text: text
         .replaceAllMapped(_numericRun, (m) => m[0]!.startsWith('\u2066') ? m[0]! : '\u2066${m[0]}\u2069')
@@ -718,6 +788,7 @@ TextPainter _text(String text, double size, bool bold, Color color, TextAlign al
           (match) => '\u2066\u202d${match[1]}\u202c\u2069',
         ),
     style: TextStyle(
+      decoration: decoration,
       fontFamily: 'Alexandria',
       fontFamilyFallback: paperFontFallback,
       fontSize: size,
@@ -749,8 +820,9 @@ void _paintText(
   bool bold = false,
   Color color = _ink,
   TextAlign align = TextAlign.right,
+  TextDecoration decoration = TextDecoration.none,
 }) {
-  final painter = _text(text, size, bold, color, align)..layout(minWidth: width, maxWidth: width);
+  final painter = _text(text, size, bold, color, align, decoration)..layout(minWidth: width, maxWidth: width);
   painter.paint(canvas, Offset(x, y));
   painter.dispose();
 }

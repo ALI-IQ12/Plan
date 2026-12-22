@@ -3,16 +3,16 @@ import 'plans.dart';
 import 'paper_layout.dart';
 
 final nightMode = ValueNotifier<bool>(false);
-ThemeData plannerTheme(bool dark) {
+ThemeData plannerTheme(bool dark, {Color seed = const Color(0xff1764a1), Color? active, Color? tint}) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xff007b70),
+    seedColor: seed,
     brightness: dark ? Brightness.dark : Brightness.light,
-    primary: Color(dark ? 0xff63d8bd : 0xff00796f),
+    primary: active ?? (dark ? const Color(0xff98d8ff) : seed),
     onPrimary: dark ? const Color(0xff102f2e) : Colors.white,
     surface: Color(dark ? 0xff1c2c36 : 0xffffffff),
     onSurface: Color(dark ? 0xfff1f9f8 : 0xff192e3c),
-    primaryContainer: Color(dark ? 0xff1a443f : 0xffe5f5f0),
-    onPrimaryContainer: Color(dark ? 0xff86ddc6 : 0xff087969),
+    primaryContainer: tint ?? Color(dark ? 0xff163b56 : 0xffe9f3f9),
+    onPrimaryContainer: active ?? seed,
     outlineVariant: Color(dark ? 0xff354952 : 0xffdfe7e8),
     onSurfaceVariant: Color(dark ? 0xffb2c3ca : 0xff576b74),
   );

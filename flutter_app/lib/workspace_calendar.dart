@@ -2,23 +2,40 @@ part of 'workspace.dart';
 
 extension _Planning on _WorkspaceState {
   Widget toolbar(bool annual) => list([
-    txt(_tabs[annual ? 1 : 2], size: 23, weight: 7),
+    txt(_tabs[annual ? 1 : 2], size: 19, weight: 7),
     txt(
       'الرياضيات · ${number(table.start.year)} – ${number(table.end.year)}${m.config['sample'] == true ? ' · مواعيد تجريبية' : ''}',
       color: muted,
     ),
     Row(
       children: [
-        Expanded(child: btn(gradeName(m.grade), pickGrade, symbol: Icons.school_outlined, pad: 6)),
+        Expanded(
+          child: tap(
+            SizedBox(
+              height: 43,
+              child: Row(
+                children: [
+                  if (width > 379) ...[Icon(Icons.school_outlined, color: accent, size: 18), _space],
+                  Expanded(child: fit(gradeName(m.grade), size: 12, weight: 7)),
+                  Icon(_down, size: 18, color: ink),
+                ],
+              ),
+            ),
+            pickGrade,
+            pad: const EdgeInsets.symmetric(horizontal: 10),
+            fill: panel,
+            border: edge,
+          ),
+        ),
         _space,
         icon(Icons.tune, 'إعدادات الدوام', settings, size: 44, border: edge, fill: panel, color: ink),
         _space,
         if (annual)
           icon(
-            Icons.visibility_outlined,
+            Icons.fullscreen,
             'معاينة الخطة السنوية',
-            () => preview(true),
-            fill: _teal,
+            () => zoom(yearPages()[yearIndex.clamp(0, yearPages().length - 1)], live: true),
+            fill: primary,
             color: _white,
             size: 44,
           )
@@ -35,70 +52,269 @@ extension _Planning on _WorkspaceState {
       m.lessons.where((l) => !l.singleSession && taught(l) == 1).length,
       table.days.length - table.byDay.length,
     ];
-    final upcoming = table.rows.where((r) => !r.taught).firstOrNull;
-    return list([
-      toolbar(true),
-      pairColumns(
-        list([
-          Container(
-            height: 78,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(17),
-              gradient: const LinearGradient(colors: [Color(0xff069987), Color(0xff035957)]),
-            ),
+    return board(
+      {
+        'stats': () => Container(
+          height: 88,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            gradient: LinearGradient(colors: [high, primary, deep]),
+          ),
+          child: Row(
+            children: [
+              for (int i = 0; i < 4; i++)
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: i == 0 ? null : const Border(right: BorderSide(color: Color(0x38ffffff))),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        txt(number(vals[i]), color: _white, size: 22, weight: 7),
+                        fit(
+                          ['موضوعًا', 'مكتملة', 'قيد التدريس', 'أيام احتياط'][i],
+                          size: 11,
+                          color: _white,
+                          weight: 4,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        'review': () => card([
+          title('أسبوع المراجعة قبل الامتحانات', _calendar),
+          _gap,
+          reviewButton('midterm'),
+          const SizedBox(height: 6),
+          reviewButton('final'),
+        ]),
+        'paper': () => paperPanel(true),
+        'track': chapterCard,
+        'progress': progress,
+        'details': () => list([info(), if (m.plan['last'] != null) undo()]),
+        if (table.rows.any((r) => r.late(m.today))) 'late': lateCard,
+      },
+      before: [toolbar(true), if (table.missing > 0) shortage()],
+    );
+  }
+
+  Widget chapterCard() => card([
+    title('إنجاز الفصول', Icons.donut_large),
+    const SizedBox(height: 6),
+    for (final e in m.catalog.chapters(m.grade).entries)
+      Builder(
+        builder: (_) {
+          final rows = table.rows.where((r) => r.lesson.chapter == e.key);
+          final pct = rows.where((r) => r.taught).length / rows.length;
+          return tap(
+            list([
+              Row(
+                children: [
+                  Expanded(child: txt(e.value, size: 12, weight: 7)),
+                  txt('${number((pct * 100).round())}٪', color: accent, weight: 7, size: 12),
+                ],
+              ),
+              LinearProgressIndicator(
+                value: pct,
+                color: high,
+                backgroundColor: bg,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(7),
+              ),
+            ], gap: 6),
+            () {
+              editMode(true);
+              update(() {
+                chapter = e.key;
+                onSheet = false;
+                selectedMonth = null;
+              });
+            },
+            pad: const EdgeInsets.symmetric(vertical: 9),
+          );
+        },
+      ),
+  ]);
+  void selectAnnualMonth(DateTime d, {DateTime? week}) {
+    resetSearch();
+    final ix = yearPages().indexWhere((p) => p.monthAreas.containsKey(months[d.month - 1]));
+    update(() {
+      selectedMonth = d;
+      selectedWeek = week;
+      onSheet = false;
+      if (ix >= 0) yearIndex = ix;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = monthKeys[d]?.currentContext;
+      if (ctx != null)
+        Scrollable.of(ctx, axis: Axis.horizontal).position.ensureVisible(
+          ctx.findRenderObject()!,
+          alignment: .5,
+          duration: const Duration(milliseconds: 200),
+        );
+    });
+  }
+
+  Widget monthStrip() {
+    final entries = table.annual(m.grade, '').months.keys;
+    void shiftBar(int dir) {
+      final p = monthController.position;
+      monthController.animateTo(
+        (p.pixels + dir * 190).clamp(0, p.maxScrollExtent),
+        duration: const Duration(milliseconds: 230),
+        curve: Curves.easeOut,
+      );
+    }
+
+    return Row(
+      children: [
+        icon(Icons.chevron_right, 'الأشهر السابقة', () => shiftBar(-1), size: 32, color: muted),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: monthController,
+            scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (int i = 0; i < 4; i++)
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: i == 0 ? null : const Border(right: BorderSide(color: Color(0x38ffffff))),
-                      ),
-                      child: Column(
+                for (final d in entries) ...[
+                  KeyedSubtree(
+                    key: monthKeys.putIfAbsent(d, GlobalKey.new),
+                    child: tap(
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          txt(number(vals[i]), color: _white, size: 22, weight: 7),
-                          fit(
-                            ['موضوعًا', 'مكتملة', 'قيد التدريس', 'أيام احتياط'][i],
-                            size: 11,
-                            color: _white,
-                            weight: 4,
+                          if (d.year == m.today.year && d.month == m.today.month) ...[
+                            const CircleAvatar(radius: 3, backgroundColor: Color(0xffdf9b2b)),
+                            const SizedBox(width: 5),
+                          ],
+                          txt(
+                            months[d.month - 1],
+                            color: selectedMonth == d ? _white : ink,
+                            size: 12,
+                            weight: 5,
                           ),
                         ],
                       ),
+                      () => selectAnnualMonth(d),
+                      key: Key('month-${d.month}'),
+                      radius: 22,
+                      pad: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                      fill: selectedMonth == d ? primary : panel,
+                      border: selectedMonth == d ? primary : edge,
                     ),
                   ),
+                  const SizedBox(width: 6),
+                ],
               ],
             ),
           ),
-          card([
-            title('أسبوع المراجعة قبل الامتحانات', _calendar),
-            _gap,
-            for (final kind in ['midterm', 'final']) ...[
-              reviewButton(kind),
-              if (kind == 'midterm') const SizedBox(height: 6),
-            ],
-          ]),
-          if (table.missing > 0) shortage(),
-          paperPanel(true),
-        ]),
-        list([
-          card([
-            title('متابعة التدريس', Icons.gps_fixed),
-            _gap,
-            progress(),
-            _gap,
-            btn(
-              'فتح أول حصة غير منجزة',
-              upcoming == null ? null : () => openLesson(upcoming.lesson, upcoming.session),
-              symbol: Icons.menu_book_outlined,
-            ),
-          ]),
-          if (table.rows.any((r) => r.late(m.today))) lateCard(),
-          info(),
-          if (m.plan['last'] != null) undo(),
-        ]),
+        ),
+        icon(Icons.chevron_left, 'الأشهر التالية', () => shiftBar(1), size: 32, color: muted),
+      ],
+    );
+  }
+
+  Widget annualEditor() {
+    final pages = yearPages(), i = yearIndex.clamp(0, pages.length - 1);
+    final map = table.annual(m.grade, '').months;
+    final d = selectedMonth ?? DateTime.utc(m.today.year, m.today.month);
+    final ws = map[d] ?? <PlanWeek>[];
+    final subset = ws.where((w) => selectedWeek == null || selectedWeek == w.first);
+    final ids = selectedMonth != null
+        ? {
+            for (final w in subset)
+              for (final item in w.items) item.lesson.id,
+          }
+        : onSheet
+        ? pages[i].lessonIds
+        : null;
+    void scope(bool one) {
+      resetSearch();
+      update(() {
+        onSheet = one;
+        selectedWeek = selectedMonth = null;
+      });
+    }
+
+    return card([
+      const SizedBox(height: 48),
+      Divider(color: edge),
+      monthStrip(),
+      Divider(color: edge),
+      title(
+        'توزيع الدروس',
+        Icons.checklist_rtl,
+        btn('التقويم', () => navigate(2), symbol: _calendar, link: true),
       ),
+      LayoutBuilder(
+        builder: (_, box) {
+          final count = (box.maxWidth / 100).floor().clamp(1, 6);
+          return Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (j, w) in ws.indexed)
+                if (selectedMonth != null || (!m.today.isBefore(w.first) && !m.today.isAfter(w.last)))
+                  Builder(
+                    builder: (_) {
+                      final rows = table.rows.where(
+                        (r) => r.date != null && !r.date!.isBefore(w.first) && !r.date!.isAfter(w.last),
+                      );
+                      final current = !m.today.isBefore(w.first) && !m.today.isAfter(w.last);
+                      final (state, label) = rows.isNotEmpty && rows.every((r) => r.taught)
+                          ? ('good', 'مكتمل')
+                          : current
+                          ? ('today', 'الأسبوع الحالي')
+                          : rows.any((r) => r.late(m.today))
+                          ? ('late', 'متأخر')
+                          : ('next', rows.isNotEmpty ? 'مجدول' : w.breaks.firstOrNull ?? 'استراحة');
+                      final (tone, tint) = tones(state);
+                      return SizedBox(
+                        width: selectedMonth == null ? box.maxWidth : (box.maxWidth + 6) / count - 6,
+                        child: tap(
+                          Column(
+                            children: [
+                              fit(
+                                selectedMonth == null ? months[d.month - 1] : 'الأسبوع ${grades[j]}',
+                                size: 12,
+                                weight: 7,
+                                color: tone,
+                              ),
+                              fit(label, size: 11, color: tone),
+                            ],
+                          ),
+                          () => selectAnnualMonth(d, week: selectedWeek == w.first ? null : w.first),
+                          fill: tint,
+                          border: selectedWeek == w.first ? tone : null,
+                          pad: const EdgeInsets.all(6),
+                        ),
+                      );
+                    },
+                  ),
+            ],
+          );
+        },
+      ),
+      _gap,
+      segments(
+        [
+          selectedMonth != null ? '${months[d.month - 1]} ${number(d.year)}' : 'دروس الصفحة ${number(i + 1)}',
+          'كل الدروس',
+        ],
+        selectedMonth != null || onSheet ? 0 : 1,
+        (j) {
+          if (j == 0 && selectedMonth != null) {
+            selectAnnualMonth(d);
+          } else {
+            scope(j == 0);
+          }
+        },
+      ),
+      _gap,
+      lookup(false, () => update(), ids: ids),
     ]);
   }
 
@@ -369,55 +585,100 @@ extension _Planning on _WorkspaceState {
     ]);
   }
 
-  Widget calendarView() => list([
-    duo(
-      btn(
-        'مواعيد اليومية',
-        () => switchCalendar(false),
-        solid: !m.annualScope,
-        symbol: Icons.menu_book_outlined,
-        pad: 4,
-      ),
-      btn('مواعيد السنوية', () => switchCalendar(true), solid: m.annualScope, symbol: _calendar, pad: 4),
-    ),
-    toolbar(false),
-    if (table.missing > 0) shortage(),
-    pairColumns(
-      list([calendar(false), details(), if (m.plan['last'] != null) undo()]),
-      list([eventsList(), info()]),
-    ),
-  ]);
+  Widget calendarView() => board(
+    {
+      'calendar': () => calendar(false),
+      'events': eventsList,
+      'details': () => list([info(), if (m.plan['last'] != null) undo()]),
+    },
+    before: [
+      card([
+        duo(
+          btn(
+            'مواعيد اليومية',
+            () => switchCalendar(false),
+            color: !m.annualScope ? accent : ink,
+            fill: !m.annualScope ? soft : panel,
+            symbol: Icons.menu_book_outlined,
+            pad: 4,
+          ),
+          btn(
+            'مواعيد السنوية',
+            () => switchCalendar(true),
+            color: m.annualScope ? accent : ink,
+            fill: m.annualScope ? soft : panel,
+            symbol: _calendar,
+            pad: 4,
+          ),
+        ),
+      ], padding: 5),
+      toolbar(false),
+      if (table.missing > 0) shortage(),
+    ],
+  );
   Widget miniCalendar() => calendar(true);
   Widget calendar(bool mini) {
+    final isWeek = weekly && !mini;
+    final sunday = shift(selected, -(selected.weekday % 7)), saturday = shift(sunday, 6);
+    final from = sunday.isBefore(table.start) ? table.start : sunday,
+        to = saturday.isAfter(table.end) ? table.end : saturday;
     final end = DateTime.utc(month.year, month.month + 1, 0), first = month.weekday % 7;
-    final startMonth = DateTime.utc(table.start.year, table.start.month);
-    final endMonth = DateTime.utc(table.end.year, table.end.month);
-    void move(int n) => update(() => month = DateTime.utc(month.year, month.month + n));
+    void move(int n) {
+      update(() {
+        if (isWeek) {
+          selectMonth(shift(sunday, n < 0 ? -1 : 7));
+        } else {
+          month = DateTime.utc(month.year, month.month + n);
+          selected = month.isBefore(table.start) ? table.start : month;
+        }
+      });
+    }
+
+    final back = isWeek ? sunday.isAfter(table.start) : month.isAfter(table.start);
+    final next = isWeek ? saturday.isBefore(table.end) : end.isBefore(table.end);
     return card([
       if (mini)
         title(
           'التقويم العراقي',
           _calendar,
           icon(Icons.add, 'إضافة عطلة أو امتحان', () => editEvent(), border: edge),
+        )
+      else
+        segments(
+          ['شهري', 'أسبوعي'],
+          isWeek ? 1 : 0,
+          (i) => update(() => weekly = i == 1),
+          icons: [_calendar, Icons.list],
         ),
+      _gap,
       Row(
         children: [
           icon(
             Icons.chevron_right,
-            'الشهر السابق',
-            month.isAfter(startMonth) ? () => move(-1) : null,
-            size: 34,
+            isWeek ? 'الأسبوع السابق' : 'الشهر السابق',
+            back ? () => move(-1) : null,
+            size: 32,
             color: muted,
           ),
-          fit('${months[month.month - 1]} ${number(month.year)}', size: 14, weight: 7),
+          Flexible(
+            flex: isWeek ? 1 : 20,
+            child: fit(
+              isWeek
+                  ? '${shortDate(from)} – ${shortDate(to)}'
+                  : '${months[month.month - 1]} ${number(month.year)}',
+              size: isWeek ? 12 : 14,
+              weight: 7,
+            ),
+          ),
           icon(
             Icons.chevron_left,
-            'الشهر التالي',
-            month.isBefore(endMonth) ? () => move(1) : null,
-            size: 34,
+            isWeek ? 'الأسبوع التالي' : 'الشهر التالي',
+            next ? () => move(1) : null,
+            size: 32,
             color: muted,
           ),
-          const Spacer(),
+          if (!isWeek) const Spacer(flex: 10),
+          const SizedBox(width: 5),
           btn(
             'اليوم',
             () {
@@ -432,139 +693,210 @@ extension _Planning on _WorkspaceState {
                 ),
               );
             },
-            h: 34,
-            pad: 6,
+            h: 36,
+            pad: 7,
             size: 11,
             symbol: Icons.schedule,
           ),
         ],
       ),
       _gap,
-      Row(
-        children: [
-          for (final day in weekdays)
-            Expanded(
-              child: Center(child: fit(mini ? day.substring(2, 3) : day, size: 10, color: muted, weight: 4)),
-            ),
-        ],
-      ),
-      _gap,
-      for (var i = 0; i < end.day + first; i += 7)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Row(
-            children: [
-              for (int j = 0; j < 7; j++) ...[
-                if (j != 0) const SizedBox(width: 4),
-                Expanded(
-                  child: i + j < first || i + j >= end.day + first
-                      ? const SizedBox()
-                      : cell(DateTime.utc(month.year, month.month, 1 + i + j - first), mini),
+      if (isWeek)
+        list([for (int i = 0; i < 7; i++) cell(shift(sunday, i), false, week: true)], gap: 7)
+      else ...[
+        Row(
+          children: [
+            for (final day in weekdays)
+              Expanded(
+                child: Center(
+                  child: fit(mini ? day.substring(2, 3) : day, size: 10, color: muted, weight: 4),
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
-      Divider(color: edge, height: 24),
+        _gap,
+        for (var i = 0; i < end.day + first; i += 7)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                for (int j = 0; j < 7; j++) ...[
+                  if (j != 0) const SizedBox(width: 4),
+                  Expanded(
+                    child: i + j < first || i + j >= end.day + first
+                        ? const SizedBox()
+                        : cell(DateTime.utc(month.year, month.month, 1 + i + j - first), mini),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+      _gap,
       Wrap(
-        spacing: 12,
-        runSpacing: 5,
-        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 6,
         children: [
-          for (final (s, c) in [
-            (mini ? 'مواعيد الدرس' : 'اليوم المحدد', _teal),
-            ('منجزة', const Color(0xff73dec5)),
-            ('عطلة', Colors.deepOrangeAccent),
-            ('امتحان', Colors.deepPurpleAccent),
-            ('مراجعة', Colors.amber.shade700),
+          for (final (k, label) in [
+            if (mini) ('next', 'مواعيد الدرس'),
+            ('good', 'منجزة'),
+            ('late', 'متأخرة'),
+            ('official', 'عطلة'),
+            ('exam', 'امتحان'),
+            ('review', 'مراجعة'),
+            ('today', 'اليوم'),
           ])
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(radius: 4, backgroundColor: c),
+                CircleAvatar(
+                  radius: 4,
+                  backgroundColor: k == 'today' ? const Color(0xffdc9d26) : tones(k).$1,
+                ),
                 const SizedBox(width: 4),
-                txt(s, size: 10, color: muted),
+                txt(label, size: 10, color: muted),
               ],
             ),
         ],
       ),
-    ]);
+      if (!mini) ...[
+        const SizedBox(height: 9),
+        txt('اضغط على يوم لعرض تفاصيله. يشير الرقم الصغير إلى عدد الحصص.', color: muted, size: 11),
+      ],
+    ], padding: small ? 9 : 12);
   }
 
-  Widget cell(DateTime d, bool mini) {
-    final row = table.byDay[d], e = table.blocked[d]?.first;
-    final complete = table.onDay[d]?.every((r) => r.taught) == true;
-    final chosen = mini ? row?.lesson == m.lesson : selected == d;
+  Widget cell(DateTime d, bool mini, {bool week = false}) {
+    final rows = table.onDay[d] ?? <Period>[], e = table.blocked[d]?.first;
     final disabled = d.isBefore(table.start) || d.isAfter(table.end);
     final off = !table.weekdaysOn.contains(d.weekday % 7) || d.isAfter(table.last);
-    final hue = e == null
-        ? null
-        : e['type'] == 'review'
-        ? Colors.amber
-        : ['exam', 'midterm', 'final'].contains(e['type'])
-        ? Colors.deepPurpleAccent
-        : Colors.deepOrange;
-    return tap(
-      SizedBox(
-        height: mini ? 35 : 43,
-        child: Center(
-          child: fit(
-            number(d.day),
-            color: chosen
-                ? _white
-                : complete
-                ? accent
-                : off || disabled
-                ? muted
-                : ink,
-          ),
-        ),
+    final selectedDay = mini ? rows.any((r) => r.lesson == m.lesson) : selected == d;
+    final state = e != null
+        ? switch (e['type']) {
+            'review' => 'review',
+            'exam' || 'midterm' || 'final' => 'exam',
+            _ => 'official',
+          }
+        : rows.isEmpty
+        ? 'off'
+        : rows.every((r) => r.taught)
+        ? 'good'
+        : rows.any((r) => r.late(m.today))
+        ? 'late'
+        : 'next';
+    final (tone, fill) = tones(state);
+    final label = disabled
+        ? 'خارج الدوام'
+        : e?['name'] ?? rows.firstOrNull?.lesson.title ?? (off ? 'لا توجد حصة' : 'يوم احتياط');
+    Widget count(bool word) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20)),
+      child: fit(
+        rows.isEmpty ? '•' : '${number(rows.length)}${word ? ' حصة' : ''}',
+        size: 10,
+        color: tone,
+        weight: 7,
       ),
+    );
+    return tap(
+      week
+          ? Padding(
+              padding: const EdgeInsets.all(9),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        fit(weekdays[d.weekday % 7], color: tone, weight: 7),
+                        fit(shortDate(d), color: tone, size: 10),
+                      ],
+                    ),
+                  ),
+                  _space,
+                  Expanded(flex: 6, child: txt(label, size: 12, color: tone)),
+                  if (rows.isNotEmpty) count(true),
+                  Icon(Icons.chevron_left, color: tone, size: 16, textDirection: TextDirection.ltr),
+                ],
+              ),
+            )
+          : LayoutBuilder(
+              builder: (_, box) {
+                final big = !mini && box.maxWidth >= 72;
+                return Container(
+                  height: mini
+                      ? 35
+                      : big
+                      ? 100
+                      : 56,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    border: d == m.today ? Border.all(color: const Color(0xffdc9d26), width: 2) : null,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      fit(
+                        number(d.day),
+                        color: mini && selectedDay ? _white : tone,
+                        weight: 7,
+                        size: mini ? 12 : 14,
+                      ),
+                      if (big && !disabled)
+                        txt(label, size: 10, color: tone, lines: 2, align: TextAlign.center),
+                      if (!mini && (rows.isNotEmpty || e != null)) count(big),
+                    ],
+                  ),
+                );
+              },
+            ),
       disabled
           ? null
           : () {
-              if (mini) {
-                navigate(2, day: d);
-              } else {
-                update(() => selected = d);
-              }
+              update(() => selectMonth(d));
+              sheet(
+                sessionDate(d),
+                (_) => details(),
+                footer: (_) => SizedBox(
+                  width: double.infinity,
+                  child: btn('تمّ', pop, solid: true, symbol: Icons.check),
+                ),
+              );
             },
-      hint: '${sessionDate(d)} · ${e?['name'] ?? row?.lesson.title ?? (off ? 'لا توجد حصة' : 'متاح')}',
-      fill: chosen
-          ? _teal
-          : hue != null
-          ? hue.withValues(alpha: .18)
-          : complete
-          ? soft
-          : off || disabled
-          ? bg
-          : panel,
-      border: d == m.today ? accent : edge,
+      hint: '${sessionDate(d)} · $label · ${number(rows.length)} حصة',
+      key: Key('date-${dateKey(d)}'),
+      fill: mini && selectedDay ? primary : fill,
+      border: selectedDay ? tone : null,
     );
   }
 
   Widget details() {
     final periods = table.onDay[selected], events = table.blocked[selected] ?? [];
+    void act(VoidCallback fn) {
+      pop();
+      fn();
+    }
+
     return card([
-      title(sessionDate(selected), _calendar),
-      _gap,
       if (events.isNotEmpty)
-        for (final e in events) btn(e['name'], () => editEvent(old: findEvent(e['id'])), symbol: _edit)
+        for (final e in events)
+          btn(e['name'], () => act(() => editEvent(old: findEvent(e['id']))), symbol: _edit)
       else if (periods != null) ...[
         for (final r in periods) ...[
           txt('${r.lesson.title} · ${r.label}', weight: 7, size: 15),
           _gap,
           if (m.annualScope)
-            btn('خيارات الحصة', () => when(r), symbol: Icons.schedule)
+            btn('خيارات الحصة', () => act(() => when(r)), symbol: Icons.schedule)
           else
             duo(
               btn(
                 'فتح الدرس',
-                () => openLesson(r.lesson, r.session),
+                () => act(() => openLesson(r.lesson, r.session)),
                 symbol: Icons.menu_book_outlined,
                 solid: true,
               ),
-              btn('خيارات الحصة', () => when(r), symbol: Icons.schedule),
+              btn('خيارات الحصة', () => act(() => when(r)), symbol: Icons.schedule),
             ),
         ],
       ] else
@@ -575,7 +907,7 @@ extension _Planning on _WorkspaceState {
               ? 'يوم احتياط للتعويض.'
               : 'لا توجد حصة في هذا اليوم من الأسبوع.',
         ),
-      btn('إضافة عطلة أو امتحان', () => editEvent(), link: true, symbol: Icons.add),
+      btn('إضافة عطلة أو امتحان', () => act(() => editEvent()), link: true, symbol: Icons.add),
     ]);
   }
 

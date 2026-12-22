@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'brand.dart';
 import 'plans.dart';
 import 'daily_sheet.dart';
@@ -10,11 +11,14 @@ import 'paper_layout.dart';
 import 'plan_pdf.dart';
 import 'workspace_data.dart';
 part 'workspace_day.dart';
+part 'workspace_ui.dart';
+part 'workspace_editor.dart';
+part 'workspace_reader.dart';
 part 'workspace_calendar.dart';
 part 'workspace_forms.dart';
 part 'workspace_print.dart';
 
-const _teal = Color(0xff067769), _white = Colors.white;
+const _white = Colors.white;
 const _gap = SizedBox(height: 12), _space = SizedBox(width: 8);
 const _tabs = ['الخطة اليومية', 'الخطة السنوية', 'التقويم العراقي'];
 const _calendar = Icons.calendar_month_outlined;
@@ -43,7 +47,7 @@ class _WorkspaceState extends State<Workspace> {
   void switchCalendar(bool annual) {
     update(() {
       m.activate(annual);
-      selectLessonDate();
+      if (selected.isBefore(table.start) || selected.isAfter(table.end)) selectLessonDate();
     });
   }
 
@@ -53,14 +57,40 @@ class _WorkspaceState extends State<Workspace> {
   final scroll = ScrollController();
   final search = TextEditingController();
   final focusSearch = FocusNode();
-  bool get dark => data?.db['dark'] == true;
-  Color get bg => dark ? const Color(0xff102029) : const Color(0xfff4f7f8);
-  Color get ink => dark ? const Color(0xffeaf5f6) : const Color(0xff172f3e);
-  Color get muted => dark ? const Color(0xffb1c5c9) : const Color(0xff536a77);
-  Color get accent => dark ? const Color(0xff68d9c1) : _teal;
+  Json get prefs => data == null ? <String, dynamic>{} : m.db['ui'] ??= <String, dynamic>{};
+  String get mode => prefs['mode'] ?? ((data?.db['dark'] == true) ? 'dark' : 'auto');
+  bool get dark =>
+      mode == 'dark' || (mode == 'auto' && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+  _Palette get palette => _palettes[prefs['hue']] ?? _palettes['blue']!;
+  Color get primary => Color(palette.base);
+  Color get high => Color(palette.high);
+  Color get deep => Color(palette.deep);
+  Color get bg => dark ? const Color(0xff0e2027) : const Color(0xfff0f5f5);
+  Color get ink => dark ? const Color(0xffeaf5f6) : const Color(0xff14323c);
+  Color get muted => dark ? const Color(0xffb1c5c9) : const Color(0xff576f77);
+  Color get accent => dark ? Color(palette.light) : primary;
   Color get panel => dark ? const Color(0xff1a303b) : _white;
-  Color get edge => dark ? const Color(0xff354c56) : const Color(0xffe0e8ea);
-  Color get soft => dark ? const Color(0xff1e4848) : const Color(0xffe5f6f1);
+  Color get edge => dark ? const Color(0xff354c56) : const Color(0xffdae6e5);
+  Color get soft => Color.lerp(dark ? const Color(0xff142935) : _white, high, dark ? .24 : .10)!;
+  double get fontFactor => switch (prefs['font']) {
+    's' => .875,
+    'l' => 1.125,
+    _ => 1,
+  };
+  ThemeData get uiTheme => plannerTheme(dark, seed: primary, active: accent, tint: soft);
+  bool weekly = false, focusing = false;
+  DateTime? selectedMonth, selectedWeek;
+  final compact = ValueNotifier(false);
+  final paperKey = GlobalKey();
+  double scrollDelta = 0, priorOffset = 0;
+  final expandedParts = <String>{};
+  final histories = <String, _History>{};
+  int editRevision = 0;
+  final saving = ValueNotifier('حُفظ تلقائيًا');
+  int editTicket = 0;
+  final monthController = ScrollController();
+  final monthKeys = <DateTime, GlobalKey>{};
+  bool get wide => width >= 921;
   double get width => MediaQuery.sizeOf(context).width;
   bool get small => width < 360;
   Schedule get table => m.schedule;
@@ -72,6 +102,9 @@ class _WorkspaceState extends State<Workspace> {
 
   @override
   void dispose() {
+    compact.dispose();
+    saving.dispose();
+    monthController.dispose();
     scroll.dispose();
     search.dispose();
     focusSearch.dispose();
@@ -141,6 +174,10 @@ class _WorkspaceState extends State<Workspace> {
     update(() {
       if (next != 2) m.activate(next == 1);
       page = next;
+      selectedWeek = null;
+      focusing = false;
+      compact.value = false;
+      scrollDelta = 0;
       editing = false;
       onSheet = false;
       manage = false;
@@ -159,6 +196,7 @@ class _WorkspaceState extends State<Workspace> {
   void grade(int grade) {
     change(() {
       m.changeGrade(grade);
+      selectedMonth = selectedWeek = null;
       dayIndex = yearIndex = 0;
       editing = false;
       resetSearch();
@@ -189,7 +227,7 @@ class _WorkspaceState extends State<Workspace> {
 
   TextStyle style(double size, {Color? color, int weight = 4, double height = 1.55}) => TextStyle(
     fontFamily: 'ReadexPro',
-    fontSize: size,
+    fontSize: size * fontFactor,
     height: height,
     fontWeight: weight >= 7
         ? FontWeight.w700
@@ -317,7 +355,7 @@ class _WorkspaceState extends State<Workspace> {
       fill:
           fill ??
           (solid
-              ? _teal
+              ? primary
               : link
               ? null
               : panel),
@@ -356,147 +394,11 @@ class _WorkspaceState extends State<Workspace> {
       Expanded(child: b),
     ],
   );
-  Widget pairColumns(Widget main, Widget side, {bool reverse = false}) => width > 860
-      ? Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 7, child: main),
-            const SizedBox(width: 18),
-            Expanded(flex: 4, child: side),
-          ],
-        )
-      : list(reverse ? [side, main] : [main, side]);
   Widget labelBox(String s, {Color? color}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(16)),
     child: fit(s, size: 11, color: color ?? accent),
   );
-  Widget header() {
-    final active = dark
-        ? [accent, const Color(0xff82caff), const Color(0xffc7aeff)][page]
-        : const [_teal, Color(0xff1163a2), Color(0xff6943af)][page];
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomLeft,
-          end: Alignment.topRight,
-          colors: dark
-              ? const [Color(0xff102d37), Color(0xff114f4f)]
-              : const [Color(0xff123f48), Color(0xff065952), Color(0xff13816f)],
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1160),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: SizedBox(
-                    height: 66,
-                    child: Row(
-                      children: [
-                        const CustomPaint(size: Size.square(35), painter: _Mark()),
-                        _space,
-                        txt('خطتي', color: _white, size: small ? 21 : 25, weight: 7),
-                        const Spacer(),
-                        icon(
-                          dark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
-                          dark ? 'الوضع الفاتح' : 'الوضع الداكن',
-                          () => change(() => m.db['dark'] = !dark),
-                          size: 44,
-                          color: _white,
-                          glyph: 22,
-                        ),
-                        _space,
-                        tap(
-                          SizedBox(
-                            height: 44,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.person_outline, color: _white, size: 20),
-                                  const SizedBox(width: 5),
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: small ? 78 : 115),
-                                    child: txt(
-                                      m.db['teacher'] == '' ? 'بيانات المعلّم' : m.db['teacher'],
-                                      size: 12,
-                                      color: _white,
-                                      weight: 5,
-                                      lines: 1,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  const Icon(_down, size: 16, color: _white),
-                                ],
-                              ),
-                            ),
-                          ),
-                          profile,
-                          fill: const Color(0x0dffffff),
-                          border: const Color(0x38ffffff),
-                          radius: 14,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                CustomPaint(
-                  painter: _Tabs(page, bg),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < 3; i++)
-                          Expanded(
-                            child: Semantics(
-                              identifier: ['plan_daily', 'plan_annual', 'plan_calendar'][i],
-                              selected: i == page,
-                              child: tap(
-                                SizedBox(
-                                  height: 68,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      CustomPaint(
-                                        size: const Size.square(24),
-                                        painter: _NavIcon(i, page == i ? active : _white),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                                        child: fit(
-                                          _tabs[i],
-                                          size: 13,
-                                          color: i == page ? active : _white,
-                                          weight: 7,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                () => navigate(i),
-                                key: Key('nav-$i'),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -505,48 +407,72 @@ class _WorkspaceState extends State<Workspace> {
         body: Center(child: issue == null ? const CircularProgressIndicator() : btn(issue!, load)),
       );
     return Theme(
-      data: plannerTheme(dark),
+      data: uiTheme,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
         child: PopScope(
-          canPop: page == 0 && !busy,
+          canPop: page == 0 && !busy && !focusing && !editing,
           onPopInvokedWithResult: (popped, result) {
-            if (!popped && !busy) navigate(0);
+            if (popped || busy) return;
+            if (focusing) {
+              focusSwitch(false);
+            } else if (editing) {
+              editMode(false);
+            } else {
+              navigate(0);
+            }
           },
           child: Scaffold(
             backgroundColor: bg,
             body: Column(
               children: [
-                header(),
+                if (!focusing) header(),
                 Expanded(
                   child: SafeArea(
-                    top: false,
-                    child: SingleChildScrollView(
-                      controller: scroll,
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1160),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (page != 2) ...[duo(outputButton(false), outputButton(true)), _gap],
-                                TweenAnimationBuilder<double>(
-                                  key: ValueKey(page),
-                                  duration: Duration(
-                                    milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 155,
-                                  ),
-                                  tween: Tween(begin: 0, end: 1),
-                                  builder: (_, v, c) => Opacity(opacity: v, child: c),
-                                  child: page == 0
-                                      ? dailyView()
-                                      : page == 1
-                                      ? annualView()
-                                      : calendarView(),
+                    top: focusing,
+                    bottom: !focusing,
+                    child: NotificationListener<ScrollUpdateNotification>(
+                      onNotification: (e) {
+                        if (e.depth != 0 || e.metrics.axis != Axis.vertical || focusing) return false;
+                        scrollDelta = (scrollDelta + (e.scrollDelta ?? 0)).clamp(0, 56);
+                        final y = e.metrics.pixels;
+                        if (y < 12) scrollDelta = 0;
+                        compact.value = y > 64 && scrollDelta > 30;
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        controller: scroll,
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: focusing ? 720 : 1196),
+                            child: Padding(
+                              padding: focusing
+                                  ? EdgeInsets.zero
+                                  : EdgeInsets.fromLTRB(
+                                      width >= 1260 ? 0 : width * .03,
+                                      wide ? 22 : 12,
+                                      width >= 1260 ? 0 : width * .03,
+                                      32,
+                                    ),
+                              child: TweenAnimationBuilder<double>(
+                                key: ValueKey((page, focusing)),
+                                duration: Duration(
+                                  milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 230,
                                 ),
-                              ],
+                                tween: Tween(begin: 0, end: 1),
+                                builder: (_, v, c) => Opacity(
+                                  opacity: .45 + .55 * v,
+                                  child: Transform.translate(offset: Offset(0, 6 * (1 - v)), child: c),
+                                ),
+                                child: focusing
+                                    ? focusPage()
+                                    : page == 0
+                                    ? dailyView()
+                                    : page == 1
+                                    ? annualView()
+                                    : calendarView(),
+                              ),
                             ),
                           ),
                         ),
@@ -554,6 +480,7 @@ class _WorkspaceState extends State<Workspace> {
                     ),
                   ),
                 ),
+                if (focusing) focusTools(),
               ],
             ),
           ),
@@ -564,14 +491,15 @@ class _WorkspaceState extends State<Workspace> {
 }
 
 class _Mark extends CustomPainter {
-  const _Mark();
+  const _Mark(this.color);
+  final Color color;
   @override
   void paint(Canvas c, Size s) {
     final p = Paint()..color = _white;
     c.drawRRect(RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(10)), p);
     c.drawRRect(
       RRect.fromRectAndRadius(const Rect.fromLTWH(8, 6, 19, 22), const Radius.circular(3)),
-      p..color = _teal,
+      p..color = color,
     );
     p
       ..color = _white
@@ -582,7 +510,7 @@ class _Mark extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Mark old) => false;
+  bool shouldRepaint(_Mark old) => color != old.color;
 }
 
 class _Tabs extends CustomPainter {
@@ -615,6 +543,7 @@ class _NavIcon extends CustomPainter {
   final Color color;
   @override
   void paint(Canvas c, Size size) {
+    c.scale(size.width / 24);
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.75

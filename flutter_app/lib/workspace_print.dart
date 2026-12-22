@@ -1,10 +1,12 @@
 part of 'workspace.dart';
 
 extension _Output on _WorkspaceState {
-  List<PlanPaper> lessonPages(Lesson l, {bool course = false, bool manual = false}) {
+  List<PlanPaper> lessonPages(Lesson l, {bool course = false, bool manual = false, PaperStyle? trial}) {
     final day = m.sheet(l, course: course);
     return PaperLayout.daily(
       day,
+      paper: trial,
+      formats: readMap(readMap(m.edits[l.id])['fmt']),
       dateFields: !course || manual,
       edited: m.edits.containsKey(l.id)
           ? [
@@ -15,9 +17,9 @@ extension _Output on _WorkspaceState {
     );
   }
 
-  List<PlanPaper> yearPages() {
+  List<PlanPaper> yearPages({PaperStyle? trial}) {
     final teacher = [m.db['teacher'], m.db['school']].where((s) => s != '').join('     ');
-    final style = m.paper(true);
+    final style = trial ?? m.paper(true);
     if (cachedSchedule != table || cachedStyle != style || cachedTeacher != teacher) {
       cachedYear = PaperLayout.annual(
         table.annual(m.grade, teacher),
@@ -38,11 +40,11 @@ extension _Output on _WorkspaceState {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         boxShadow: const [BoxShadow(color: Color(0x16082f2e), blurRadius: 7, offset: Offset(0, 3))],
-        gradient: print ? null : const LinearGradient(colors: [Color(0xff076e63), Color(0xff078375)]),
+        gradient: print ? null : LinearGradient(colors: [primary, Color.lerp(primary, high, .3)!]),
       ),
       child: tap(
         SizedBox(
-          height: 50,
+          height: 45,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: small ? 6 : 10),
             child: Row(
@@ -88,7 +90,7 @@ extension _Output on _WorkspaceState {
                 ),
                 SizedBox(width: small ? 4 : 9),
                 Expanded(
-                  child: Center(child: fit(label, size: 14, weight: 7, color: fg)),
+                  child: Center(child: fit(label, size: 13, weight: 7, color: fg)),
                 ),
                 SizedBox(width: small ? 1 : 7),
                 Icon(_down, color: fg.withValues(alpha: .8), size: 19),
@@ -106,135 +108,8 @@ extension _Output on _WorkspaceState {
     );
   }
 
-  Widget paperHeading(bool annual) => title(
-    '${editing ? 'محرّر' : 'ورقة'} الخطة ${annual ? 'السنوية' : 'اليومية'}',
-    editing ? Icons.edit_note_rounded : Icons.description_outlined,
-    btn(
-      editing ? 'العودة للورقة' : 'تعديل الخطة',
-      () {
-        resetSearch();
-        update(() {
-          editing = !editing;
-          manage = false;
-          onSheet = editing && annual;
-        });
-      },
-      symbol: editing ? Icons.visibility_outlined : _edit,
-      solid: true,
-      size: 12,
-      h: 40,
-      pad: 8,
-    ),
-  );
-
-  Widget paperPanel(bool annual) {
-    if (editing && !annual) return editor();
-    final pages = annual ? yearPages() : lessonPages(m.lesson);
-    final index = (annual ? yearIndex : dayIndex).clamp(0, pages.length - 1);
-    final paper = pages[index];
-    if (editing) {
-      return card([
-        paperHeading(true),
-        _gap,
-        title(
-          'توزيع الدروس',
-          Icons.checklist_rtl,
-          btn('التقويم', () => navigate(2), symbol: _calendar, link: true),
-        ),
-        _gap,
-        duo(
-          btn('دروس الصفحة ${number(index + 1)}', () => update(() => onSheet = true), solid: onSheet),
-          btn('كل الدروس', () => update(() => onSheet = false), solid: !onSheet),
-        ),
-        _gap,
-        lookup(false, () => update(), ids: onSheet ? paper.lessonIds : null),
-      ]);
-    }
-    final lessonIndex = m.lessons.indexOf(m.lesson);
-    void move(int amount) {
-      final target = index + amount;
-      if (target >= 0 && target < pages.length) {
-        update(() {
-          if (annual) {
-            yearIndex = target;
-          } else {
-            dayIndex = target;
-          }
-        });
-      } else if (!annual) {
-        change(() {
-          m.plan['lesson'] = m.lessons[lessonIndex + amount].id;
-          m.session = 1;
-          dayIndex = amount > 0 ? 0 : lessonPages(m.lesson).length - 1;
-          selectLessonDate();
-        });
-      }
-    }
-
-    return card([
-      paperHeading(annual),
-      _gap,
-      tap(
-        RepaintBoundary(child: PaperThumbnail(paper: paper)),
-        () => zoom(paper),
-        key: Key('inline-${annual ? 1 : 0}'),
-        hint: 'تكبير ورقة الخطة',
-        border: edge,
-        radius: 4,
-      ),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          icon(
-            Icons.chevron_right,
-            'السابق',
-            index > 0 || (!annual && lessonIndex > 0) ? () => move(-1) : null,
-            border: edge,
-          ),
-          _space,
-          Expanded(
-            child: Center(
-              child: fit(
-                !annual && pages.length == 1
-                    ? 'الموضوع ${number(lessonIndex + 1)} من ${number(m.lessons.length)}'
-                    : 'الورقة ${number(index + 1)} من ${number(pages.length)}',
-                weight: 7,
-                size: 12,
-              ),
-            ),
-          ),
-          _space,
-          icon(
-            Icons.chevron_left,
-            'التالي',
-            index + 1 < pages.length || (!annual && lessonIndex + 1 < m.lessons.length)
-                ? () => move(1)
-                : null,
-            border: edge,
-          ),
-          _space,
-          icon(Icons.zoom_in, 'تكبير الورقة', () => zoom(paper), fill: soft),
-        ],
-      ),
-      const SizedBox(height: 8),
-      if (annual)
-        duo(
-          btn(
-            'تصميم الورقة · ${m.paper(true).name}',
-            () => designs(true),
-            symbol: Icons.grid_view_outlined,
-            pad: 4,
-            size: 12,
-          ),
-          btn('ضبط الدوام', settings, symbol: Icons.tune, pad: 4, size: 12),
-        )
-      else
-        dailyDesignButton(),
-    ], padding: 11);
-  }
-
-  Widget dailyDesignButton() {
-    final design = m.paper(false);
+  Widget designButton(bool annual) {
+    final design = m.paper(annual);
     return tap(
       Row(
         children: [
@@ -245,7 +120,7 @@ extension _Output on _WorkspaceState {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: Image.asset(design.thumbnail(true), width: 32, height: 45, fit: BoxFit.cover),
+              child: Image.asset(design.thumbnail(!annual), width: 32, height: 45, fit: BoxFit.cover),
             ),
           ),
           const SizedBox(width: 12),
@@ -265,100 +140,13 @@ extension _Output on _WorkspaceState {
           Icon(Icons.chevron_left, color: accent, size: 19, textDirection: TextDirection.ltr),
         ],
       ),
-      () => designs(false),
-      key: const Key('daily-design'),
+      () => designs(annual),
+      key: Key(annual ? 'annual-design' : 'daily-design'),
       hint: 'تغيير تصميم الورقة، التصميم الحالي ${design.name}',
       fill: soft,
       border: accent.withValues(alpha: .18),
       radius: 14,
       pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    );
-  }
-
-  Future<void> designs(bool annual) async {
-    await sheet(
-      'تصميم الورقة',
-      (_) => list([
-        txt('${_tabs[annual ? 1 : 0]}  ·  ${number(paperStyles.length)} تصميمًا'),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: width < 580 ? 3 : 5,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-            childAspectRatio: .61,
-          ),
-          itemCount: paperStyles.length,
-          itemBuilder: (_, i) {
-            final design = paperStyles[i], on = m.paper(annual) == design;
-            return tap(
-              Stack(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: Image.asset(
-                          design.thumbnail(!annual),
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.high,
-                        ),
-                      ),
-                      Center(child: fit(design.name, size: 10, color: on ? accent : ink)),
-                    ],
-                  ),
-                  if (on)
-                    const Positioned(
-                      top: 2,
-                      right: 2,
-                      child: CircleAvatar(
-                        radius: 10,
-                        backgroundColor: _teal,
-                        child: Icon(Icons.check, color: _white, size: 15),
-                      ),
-                    ),
-                ],
-              ),
-              () {
-                change(() => m.db[annual ? 'annualPaper' : 'dailyPaper'] = design.id);
-                pop();
-              },
-              fill: on ? soft : bg,
-              border: on ? accent : edge,
-              pad: const EdgeInsets.all(4),
-            );
-          },
-        ),
-      ]),
-      footer: (_) => SizedBox(
-        width: double.infinity,
-        child: btn('العودة إلى المعاينة', pop, symbol: Icons.visibility_outlined),
-      ),
-    );
-  }
-
-  Future<void> zoom(PlanPaper paper) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (c) => Scaffold(
-          backgroundColor: const Color(0xff12272f),
-          appBar: AppBar(
-            backgroundColor: const Color(0xff12272f),
-            foregroundColor: _white,
-            title: const Text(
-              'معاينة الورقة',
-              style: TextStyle(fontFamily: 'ReadexPro', fontSize: 18, color: _white),
-            ),
-            actions: [
-              IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(c), tooltip: 'إغلاق'),
-            ],
-            automaticallyImplyLeading: false,
-          ),
-          body: SafeArea(child: _ZoomPage(paper)),
-        ),
-      ),
     );
   }
 
@@ -445,7 +233,7 @@ extension _Output on _WorkspaceState {
               child: btn(
                 'تصميم الورقة · ${m.paper(annual).name}',
                 () async {
-                  await designs(annual);
+                  await designs(annual, courseTopic: course ? m.lessons[index] : null, manual: manual);
                   layout();
                   refresh();
                 },
@@ -739,7 +527,9 @@ extension _Output on _WorkspaceState {
 }
 
 class _ZoomPage extends StatefulWidget {
-  const _ZoomPage(this.paper);
+  const _ZoomPage(this.paper, {super.key, required this.label, this.previous, this.next});
+  final String label;
+  final VoidCallback? previous, next;
   final PlanPaper paper;
   @override
   State<_ZoomPage> createState() => _ZoomState();
@@ -762,57 +552,118 @@ class _ZoomState extends State<_ZoomPage> {
       ..multiply(transform.value);
   }
 
+  Offset? down;
+  bool multi = false;
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: LayoutBuilder(
-          builder: (_, bounds) {
-            return GestureDetector(
-              onDoubleTapDown: (d) {
-                if (transform.value.getMaxScaleOnAxis() > 1.1) {
-                  transform.value = Matrix4.identity();
-                } else {
-                  scale(2.6, d.localPosition);
-                }
-              },
-              child: InteractiveViewer(
-                transformationController: transform,
-                maxScale: 7,
-                child: Center(child: PaperThumbnail(paper: widget.paper)),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).colorScheme;
+    final live = widget.label.isNotEmpty;
+    return LayoutBuilder(
+      builder: (context, b) {
+        final center = Offset(b.maxWidth * .5, b.maxHeight * .5);
+        void resize(double step) {
+          final zoom = transform.value.getMaxScaleOnAxis() + step;
+          if (zoom <= 1) {
+            transform.value = Matrix4.identity();
+          } else {
+            scale(zoom.clamp(1, 4), center);
+          }
+        }
+
+        Widget control(IconData symbol, String label, VoidCallback? action) => IconButton(
+          tooltip: label,
+          onPressed: action,
+          icon: Icon(symbol, size: 20),
+          color: theme.primary,
+          style: IconButton.styleFrom(
+            backgroundColor: theme.primaryContainer,
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(35, 40),
+          ),
+        );
+        return Column(
+          children: [
+            Expanded(
+              child: Listener(
+                onPointerDown: (e) {
+                  if (down != null) multi = true;
+                  down = e.localPosition;
+                },
+                onPointerCancel: (_) {
+                  down = null;
+                  multi = false;
+                },
+                onPointerUp: (e) {
+                  final start = down;
+                  down = null;
+                  if (start == null || multi || transform.value.getMaxScaleOnAxis() > 1.01) {
+                    multi = false;
+                    return;
+                  }
+                  final delta = e.localPosition - start;
+                  if (delta.dx.abs() > 50 && delta.dx.abs() > delta.dy.abs() * 1.6)
+                    (delta.dx > 0 ? widget.next : widget.previous)?.call();
+                },
+                child: GestureDetector(
+                  onDoubleTapDown: (d) {
+                    if (transform.value.getMaxScaleOnAxis() > 1.1) {
+                      transform.value = Matrix4.identity();
+                    } else {
+                      scale(2.25, d.localPosition);
+                    }
+                  },
+                  child: InteractiveViewer(
+                    transformationController: transform,
+                    maxScale: 4,
+                    child: Center(child: PaperThumbnail(paper: widget.paper)),
+                  ),
+                ),
               ),
-            );
-          },
-        ),
-      ),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            onPressed: () => scale(
-              transform.value.getMaxScaleOnAxis() * 1.35,
-              MediaQuery.sizeOf(context).center(Offset.zero),
             ),
-            icon: const Icon(Icons.zoom_in, color: _white),
-            tooltip: 'تكبير',
-          ),
-          TextButton(
-            onPressed: () => transform.value = Matrix4.identity(),
-            child: const Text(
-              'ملاءمة الشاشة',
-              style: TextStyle(color: _white, fontFamily: 'ReadexPro'),
+            Container(
+              color: theme.surface,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  if (live) ...[
+                    control(Icons.chevron_right, 'السابق', widget.previous),
+                    Expanded(
+                      child: Center(
+                        child: FittedBox(
+                          child: Text(
+                            widget.label,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+                    control(Icons.chevron_left, 'التالي', widget.next),
+                    SizedBox(height: 26, child: VerticalDivider(width: b.maxWidth < 360 ? 10 : 24)),
+                  ],
+                  control(Icons.remove, 'تصغير', () => resize(-.5)),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(44, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    onPressed: () => transform.value = Matrix4.identity(),
+                    child: ValueListenableBuilder<Matrix4>(
+                      valueListenable: transform,
+                      builder: (_, v, child) => Text(
+                        live ? '${number((v.getMaxScaleOnAxis() * 100).round())}٪' : 'ملاءمة الشاشة',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                  control(Icons.add, 'تكبير', () => resize(.5)),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            onPressed: () => scale(
-              transform.value.getMaxScaleOnAxis() / 1.35,
-              MediaQuery.sizeOf(context).center(Offset.zero),
-            ),
-            icon: const Icon(Icons.zoom_out, color: _white),
-            tooltip: 'تصغير',
-          ),
-        ],
-      ),
-    ],
-  );
+          ],
+        );
+      },
+    );
+  }
 }

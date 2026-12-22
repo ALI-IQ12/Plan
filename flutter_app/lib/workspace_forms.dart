@@ -10,11 +10,11 @@ extension _Forms on _WorkspaceState {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: panel,
+      backgroundColor: Colors.transparent,
       barrierColor: const Color(0x99102c38),
       constraints: const BoxConstraints(maxWidth: 750),
       builder: (ctx) => Theme(
-        data: plannerTheme(dark),
+        data: uiTheme,
         child: StatefulBuilder(
           builder: (c, set) {
             void refresh() {
@@ -25,38 +25,46 @@ extension _Forms on _WorkspaceState {
             final content = body(refresh);
             return Padding(
               padding: EdgeInsets.only(bottom: inset),
-              child: SafeArea(
-                top: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .94),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
-                        child: Row(
-                          children: [
-                            Expanded(child: fit(heading, size: 17, weight: 7)),
-                            icon(Icons.close, 'إغلاق', pop, color: muted, size: 44),
-                          ],
-                        ),
-                      ),
-                      Divider(height: 1, color: edge),
-                      Flexible(
-                        child: scrollable
-                            ? SingleChildScrollView(padding: const EdgeInsets.all(14), child: content)
-                            : content,
-                      ),
-                      if (footer != null)
-                        Container(
-                          decoration: BoxDecoration(
-                            color: panel,
-                            border: Border(top: BorderSide(color: edge)),
+              child: Theme(
+                data: uiTheme,
+                child: Material(
+                  color: panel,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                  clipBehavior: Clip.antiAlias,
+                  child: SafeArea(
+                    top: false,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .94),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+                            child: Row(
+                              children: [
+                                Expanded(child: fit(heading, size: 17, weight: 7)),
+                                icon(Icons.close, 'إغلاق', pop, color: muted, size: 44),
+                              ],
+                            ),
                           ),
-                          padding: const EdgeInsets.all(14),
-                          child: footer(refresh),
-                        ),
-                    ],
+                          Divider(height: 1, color: edge),
+                          Flexible(
+                            child: scrollable
+                                ? SingleChildScrollView(padding: const EdgeInsets.all(14), child: content)
+                                : content,
+                          ),
+                          if (footer != null)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: panel,
+                                border: Border(top: BorderSide(color: edge)),
+                              ),
+                              padding: const EdgeInsets.all(14),
+                              child: footer(refresh),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -352,7 +360,7 @@ extension _Forms on _WorkspaceState {
             'حذف الفقرة',
             () {
               parts.remove(old);
-              change(() => m.saveParts(parts));
+              writeParts(parts);
               pop();
             },
             color: Colors.red,
@@ -379,10 +387,8 @@ extension _Forms on _WorkspaceState {
                   parts.remove(old);
                   parts.add(value);
                 }
-                change(() {
-                  if (m.session != 0) m.session = session;
-                  m.saveParts(parts);
-                });
+                if (m.session != 0) m.session = session;
+                writeParts(parts);
                 pop();
               },
       ),

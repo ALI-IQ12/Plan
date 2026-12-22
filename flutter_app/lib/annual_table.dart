@@ -170,21 +170,41 @@ List<PlanPaper> _annualPages(AnnualPlan plan, PaperStyle style, _PaperArea area,
         (pages.length == 2 && (pages.first.last.month != pages.last.first.month || size <= 10.7)))
       break;
   }
-  return [
-    for (final (i, parts) in pages.indexed)
-      if (i == 0 || !firstOnly)
-        PlanPaper._(
-          'الخطة السنوية',
-          [title, _annualBody(parts, style, font, fit)],
-          i + 1,
-          style,
-          area,
-          {for (final r in parts) ...r.topics.keys},
-        ),
-  ];
+  final result = <PlanPaper>[];
+  for (final (i, parts) in pages.indexed) {
+    if (firstOnly && i > 0) break;
+    final areas = <String, Rect>{};
+    final body = _annualBody(parts, style, font, fit, (month, top, bottom) {
+      double y(double v) => (area.bounds.top + (title.height + v) * area.scale) / a4.height;
+      areas[month] = Rect.fromLTRB(
+        area.bounds.left / a4.width,
+        y(top),
+        area.bounds.right / a4.width,
+        y(bottom),
+      );
+    });
+    result.add(
+      PlanPaper._(
+        'الخطة السنوية',
+        [title, body],
+        i + 1,
+        style,
+        area,
+        {for (final r in parts) ...r.topics.keys},
+        areas,
+      ),
+    );
+  }
+  return result;
 }
 
-_Band _annualBody(List<_AnnualRow> rows, PaperStyle style, double font, _AnnualFit fit) {
+_Band _annualBody(
+  List<_AnnualRow> rows,
+  PaperStyle style,
+  double font,
+  _AnnualFit fit,
+  void Function(String, double, double) bounds,
+) {
   final heights = fit.heights(rows);
   final weeks = _weeksOf(rows).toList();
   final extra = ((fit.available - fit.total(rows)) / weeks.length).clamp(0.0, 18.0);
@@ -196,6 +216,9 @@ _Band _annualBody(List<_AnnualRow> rows, PaperStyle style, double font, _AnnualF
   final y = [0.0];
   for (final v in heights) {
     y.add(y.last + v);
+  }
+  for (final span in _monthsOf(rows)) {
+    bounds(span.label, y[span.start], y[span.end]);
   }
   Color shade(int i) => rows[i].index.isEven ? Colors.white : Color(style.light);
   return _Band(y.last, (canvas, top) {
