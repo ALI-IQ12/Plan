@@ -148,7 +148,11 @@ extension _Planning on _WorkspaceState {
       onSheet = false;
       if (ix >= 0) yearIndex = ix;
     });
+  }
+
+  void centerMonth(DateTime d) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final ctx = monthKeys[d]?.currentContext;
       if (ctx != null)
         Scrollable.of(ctx, axis: Axis.horizontal).position.ensureVisible(
@@ -161,6 +165,7 @@ extension _Planning on _WorkspaceState {
 
   Widget monthStrip() {
     final entries = table.annual(m.grade, '').months.keys;
+    if (selectedMonth != null) centerMonth(selectedMonth!);
     void shiftBar(int dir) {
       final p = monthController.position;
       monthController.animateTo(
@@ -884,7 +889,26 @@ extension _Planning on _WorkspaceState {
           btn(e['name'], () => act(() => editEvent(old: findEvent(e['id']))), symbol: _edit)
       else if (periods != null) ...[
         for (final r in periods) ...[
-          txt('${r.lesson.title} · ${r.label}', weight: 7, size: 15),
+          Row(
+            children: [
+              Expanded(child: txt('${r.lesson.title} · ${r.label}', weight: 7, size: 14)),
+              _space,
+              labelBox(
+                r.taught
+                    ? 'منجزة'
+                    : r.date == m.today
+                    ? 'اليوم'
+                    : r.late(m.today)
+                    ? 'متأخرة'
+                    : 'مجدولة',
+                color: r.taught
+                    ? tones('good').$1
+                    : r.late(m.today)
+                    ? tones('late').$1
+                    : accent,
+              ),
+            ],
+          ),
           _gap,
           if (m.annualScope)
             btn('خيارات الحصة', () => act(() => when(r)), symbol: Icons.schedule)

@@ -27,7 +27,7 @@ extension _Reader on _WorkspaceState {
   void revealPaper() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = paperKey.currentContext;
-      if (mounted && ctx != null) Scrollable.ensureVisible(ctx, alignment: .01);
+      if (mounted && ctx != null) Scrollable.ensureVisible(ctx, alignment: 0);
     });
   }
 
@@ -75,7 +75,15 @@ extension _Reader on _WorkspaceState {
           ],
         ),
       ),
-      paperPanel(page == 1),
+      ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: math.max(
+            0,
+            MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical - 143,
+          ),
+        ),
+        child: Center(child: paperPanel(page == 1)),
+      ),
     ]),
   );
   Widget focusTools() => ColoredBox(
@@ -120,6 +128,7 @@ extension _Reader on _WorkspaceState {
 
   Future<void> jumpLesson() async {
     int? target;
+    var invalid = false;
     final idx = m.lessons.indexOf(m.lesson);
     void go(int n) {
       pop();
@@ -135,24 +144,23 @@ extension _Reader on _WorkspaceState {
           Padding(
             padding: const EdgeInsets.all(14),
             child: list([
+              txt('رقم الموضوع من ١ إلى ${number(m.lessons.length)}', weight: 5),
               TextField(
                 key: const Key('topic-number'),
                 keyboardType: TextInputType.number,
                 maxLength: 3,
-                decoration: InputDecoration(
-                  labelText: 'رقم الموضوع من ١ إلى ${number(m.lessons.length)}',
-                  hintText: number(idx + 1),
-                  counterText: '',
-                ),
+                decoration: InputDecoration(hintText: number(idx + 1), counterText: ''),
                 onSubmitted: (_) {
                   if (target != null) go(target!);
                 },
                 onChanged: (v) {
                   final n = int.tryParse(normalize(v)) ?? 0;
+                  invalid = v.isNotEmpty && (n < 1 || n > m.lessons.length);
                   target = n >= 1 && n <= m.lessons.length ? n - 1 : null;
                   refresh();
                 },
               ),
+              if (invalid) txt('رقم الموضوع خارج النطاق', color: accent),
               if (target != null) txt(m.lessons[target!].title, color: accent, weight: 7),
             ]),
           ),
@@ -217,7 +225,7 @@ extension _Reader on _WorkspaceState {
     ]),
   );
   void movePaper(int n, bool annual, List<PlanPaper> pages) {
-    final next = (annual ? yearIndex : dayIndex) + n;
+    final next = (annual ? yearIndex : dayIndex).clamp(0, pages.length - 1) + n;
     if (next >= 0 && next < pages.length) {
       update(() {
         if (annual) {
@@ -373,7 +381,7 @@ extension _Reader on _WorkspaceState {
               border: edge,
             ),
             _space,
-            icon(Icons.zoom_in, 'تكبير الورقة', () => zoom(p, live: true), fill: soft),
+            icon(Icons.fullscreen, 'تكبير الورقة', () => zoom(p, live: true), fill: soft),
           ],
         ),
         if (!focusing) ...[const SizedBox(height: 10), designButton(annual)],
@@ -544,7 +552,16 @@ extension _Reader on _WorkspaceState {
     var applied = false;
     await sheet(
       design.name,
-      (_) => list([for (final p in pages) tap(PaperThumbnail(paper: p), () => zoom(p), hint: 'تكبير')]),
+      (_) => list([
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            btn('التصاميم', pop, link: true, symbol: Icons.chevron_right, h: 36),
+            btn('تكبير', () => zoom(pages.first), link: true, symbol: Icons.search, h: 36),
+          ],
+        ),
+        for (final p in pages) tap(PaperThumbnail(paper: p), () => zoom(p), hint: 'تكبير الصفحة ${p.page}'),
+      ], gap: 6),
       footer: (_) => duo(
         btn(
           'اعتماد التصميم',

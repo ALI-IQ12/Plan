@@ -457,7 +457,7 @@ extension _Day on _WorkspaceState {
     final r = m.slot(m.lesson, m.session == 2 ? 2 : 1);
     final hidden = all.where((p) => p.hidden).length;
     return card([
-      const SizedBox(height: 42),
+      const SizedBox(height: 49),
       _gap,
       editingBar(all),
       const SizedBox(height: 10),

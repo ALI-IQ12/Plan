@@ -11,65 +11,68 @@ extension _Forms on _WorkspaceState {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: const Color(0x99102c38),
+      barrierColor: const Color(0x730c253d),
       constraints: const BoxConstraints(maxWidth: 750),
-      builder: (ctx) => Theme(
-        data: uiTheme,
-        child: StatefulBuilder(
-          builder: (c, set) {
-            void refresh() {
-              if (c.mounted) set(() {});
-            }
+      builder: (ctx) => BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 2.8, sigmaY: 2.8),
+        child: Theme(
+          data: uiTheme,
+          child: StatefulBuilder(
+            builder: (c, set) {
+              void refresh() {
+                if (c.mounted) set(() {});
+              }
 
-            final inset = MediaQuery.viewInsetsOf(c).bottom;
-            final content = body(refresh);
-            return Padding(
-              padding: EdgeInsets.only(bottom: inset),
-              child: Theme(
-                data: uiTheme,
-                child: Material(
-                  color: panel,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                  clipBehavior: Clip.antiAlias,
-                  child: SafeArea(
-                    top: false,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .94),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
-                            child: Row(
-                              children: [
-                                Expanded(child: fit(heading, size: 17, weight: 7)),
-                                icon(Icons.close, 'إغلاق', pop, color: muted, size: 44),
-                              ],
-                            ),
-                          ),
-                          Divider(height: 1, color: edge),
-                          Flexible(
-                            child: scrollable
-                                ? SingleChildScrollView(padding: const EdgeInsets.all(14), child: content)
-                                : content,
-                          ),
-                          if (footer != null)
-                            Container(
-                              decoration: BoxDecoration(
-                                color: panel,
-                                border: Border(top: BorderSide(color: edge)),
+              final inset = MediaQuery.viewInsetsOf(c).bottom;
+              final content = body(refresh);
+              return Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: Theme(
+                  data: uiTheme,
+                  child: Material(
+                    color: panel,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                    clipBehavior: Clip.antiAlias,
+                    child: SafeArea(
+                      top: false,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .94),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+                              child: Row(
+                                children: [
+                                  Expanded(child: fit(heading, size: 17, weight: 7)),
+                                  icon(Icons.close, 'إغلاق', pop, color: muted, size: 44),
+                                ],
                               ),
-                              padding: const EdgeInsets.all(14),
-                              child: footer(refresh),
                             ),
-                        ],
+                            Divider(height: 1, color: edge),
+                            Flexible(
+                              child: scrollable
+                                  ? SingleChildScrollView(padding: const EdgeInsets.all(14), child: content)
+                                  : content,
+                            ),
+                            if (footer != null)
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: panel,
+                                  border: Border(top: BorderSide(color: edge)),
+                                ),
+                                padding: const EdgeInsets.all(14),
+                                child: footer(refresh),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
