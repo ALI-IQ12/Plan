@@ -205,7 +205,7 @@ void main() {
     });
   }
 
-  Future<void> start(WidgetTester t, double width) async {
+  Future<void> start(WidgetTester t, double width, {bool dark = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 850);
     addTearDown(() {
@@ -216,12 +216,12 @@ void main() {
       RepaintBoundary(
         key: key,
         child: MaterialApp(
-          theme: plannerTheme(false),
+          theme: plannerTheme(dark),
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar', 'IQ'),
           supportedLocales: const [Locale('ar', 'IQ')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: Workspace(data: fresh()),
+          home: Workspace(data: fresh()..db['dark'] = dark),
         ),
       ),
     );
@@ -248,6 +248,40 @@ void main() {
         }
         expect(t.takeException(), isNull);
       }
+    });
+  }
+  for (final dark in [false, true]) {
+    testWidgets('daily grade opens the six grades directly and design fills the row, dark=$dark', (t) async {
+      await start(t, dark ? 320 : 390, dark: dark);
+      final grade = find.byKey(const Key('daily-grade'));
+      final design = find.byKey(const Key('daily-design'));
+      expect(t.getSize(grade).height, greaterThanOrEqualTo(48));
+      expect(find.descendant(of: grade, matching: find.text(gradeName(6))), findsOneWidget);
+      await hit(t, grade);
+      expect(find.text('اختر الصف الدراسي'), findsOneWidget);
+      expect(find.text('اختر موضوع الدرس'), findsNothing);
+      for (var g = 1; g <= 6; g++) {
+        expect(find.text(gradeName(g)), findsWidgets);
+      }
+      await shot(t, 'grades-$dark');
+      await hit(t, find.text(gradeName(1)).last);
+      expect(find.descendant(of: grade, matching: find.text(gradeName(1))), findsOneWidget);
+      expect(find.text('طباعة الصف كاملًا'), findsNothing);
+      expect(find.byKey(const Key('print-0')), findsOneWidget);
+      expect(t.getSize(design).width, t.getSize(find.byKey(const Key('inline-0'))).width);
+      await shot(t, 'daily-$dark');
+      await t.ensureVisible(design);
+      await t.pumpAndSettle();
+      await shot(t, 'design-$dark');
+      await hit(t, design);
+      expect(find.textContaining('٤٧ تصميمًا'), findsOneWidget);
+      await hit(t, find.text(paperStyles.first.name).last);
+      expect(find.descendant(of: design, matching: find.text(paperStyles.first.name)), findsOneWidget);
+      await hit(t, find.byKey(const Key('nav-1')));
+      expect(find.text(gradeName(6)), findsWidgets);
+      expect(find.textContaining('تصميم الورقة ·'), findsOneWidget);
+      expect(find.text('ضبط الدوام'), findsOneWidget);
+      expect(t.takeException(), isNull);
     });
   }
   testWidgets('daily and annual open their paper first and edit in place', (t) async {

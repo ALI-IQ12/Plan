@@ -11,6 +11,54 @@ extension _Day on _WorkspaceState {
     return list([hero(), dates(), paperPanel(false), ...side]);
   }
 
+  Widget dailyGradeButton() {
+    final grade = gradeName(m.grade);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 246),
+      child: tap(
+        SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              if (!small) ...[
+                const Icon(Icons.school_outlined, size: 22, color: _teal),
+                const SizedBox(width: 7),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(
+                      child: Row(
+                        children: [
+                          if (small) ...[
+                            const Icon(Icons.school_outlined, size: 14, color: _teal),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(child: fit('الرياضيات', size: 10.5, color: _teal)),
+                        ],
+                      ),
+                    ),
+                    Flexible(flex: 2, child: fit(grade, size: 14, weight: 7, color: const Color(0xff103c3d))),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(_down, size: 22, color: _teal),
+            ],
+          ),
+        ),
+        pickGrade,
+        key: const Key('daily-grade'),
+        hint: 'تغيير الصف الدراسي، $grade، الرياضيات',
+        fill: const Color(0xfff4fffb),
+        radius: 13,
+        pad: const EdgeInsets.symmetric(horizontal: 9),
+      ),
+    );
+  }
+
   Widget hero() {
     final l = m.lesson, idx = m.lessons.indexOf(l), marked = m.bookmarks.contains(l.id);
     final focus = table.focus(m.today), stamp = focus?.date;
@@ -49,24 +97,8 @@ extension _Day on _WorkspaceState {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              tap(
-                                SizedBox(
-                                  height: 36,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.school_outlined, size: 16, color: _white),
-                                        const SizedBox(width: 4),
-                                        txt('الرياضيات  •  ${gradeName(m.grade)}', size: 11.5, color: _white),
-                                        const Icon(_down, size: 16, color: _white),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                pickLesson,
-                              ),
-                              const SizedBox(height: 3),
+                              dailyGradeButton(),
+                              const SizedBox(height: 8),
                               txt(l.title, size: small ? 19 : 22, color: _white, weight: 7, height: 1.5),
                               const SizedBox(height: 3),
                               txt(

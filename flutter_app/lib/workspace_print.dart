@@ -217,19 +217,62 @@ extension _Output on _WorkspaceState {
         ],
       ),
       const SizedBox(height: 8),
-      duo(
-        btn(
-          'تصميم الورقة · ${m.paper(annual).name}',
-          () => designs(annual),
-          symbol: Icons.grid_view_outlined,
-          pad: 4,
-          size: 12,
-        ),
-        annual
-            ? btn('ضبط الدوام', settings, symbol: Icons.tune, pad: 4, size: 12)
-            : btn('طباعة الصف كاملًا', () => preview(false, course: true), symbol: _print, pad: 4, size: 12),
-      ),
+      if (annual)
+        duo(
+          btn(
+            'تصميم الورقة · ${m.paper(true).name}',
+            () => designs(true),
+            symbol: Icons.grid_view_outlined,
+            pad: 4,
+            size: 12,
+          ),
+          btn('ضبط الدوام', settings, symbol: Icons.tune, pad: 4, size: 12),
+        )
+      else
+        dailyDesignButton(),
     ], padding: 11);
+  }
+
+  Widget dailyDesignButton() {
+    final design = m.paper(false);
+    return tap(
+      Row(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              boxShadow: const [BoxShadow(color: Color(0x26133738), blurRadius: 4, offset: Offset(0, 2))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.asset(design.thumbnail(true), width: 32, height: 45, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                fit('تصميم الورقة', size: 11.5, color: muted),
+                fit(design.name, size: 14, weight: 7, color: ink),
+              ],
+            ),
+          ),
+          _space,
+          Icon(Icons.palette_outlined, color: accent, size: 19),
+          const SizedBox(width: 5),
+          fit('تغيير', size: 12, weight: 7, color: accent),
+          Icon(Icons.chevron_left, color: accent, size: 19, textDirection: TextDirection.ltr),
+        ],
+      ),
+      () => designs(false),
+      key: const Key('daily-design'),
+      hint: 'تغيير تصميم الورقة، التصميم الحالي ${design.name}',
+      fill: soft,
+      border: accent.withValues(alpha: .18),
+      radius: 14,
+      pad: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    );
   }
 
   Future<void> designs(bool annual) async {
