@@ -13,6 +13,19 @@ final class Draw {
     private final LruCache<String,Bitmap> images=new LruCache<String,Bitmap>(28*1024*1024){
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
+    private final LruCache<String,Bitmap> sheets=new LruCache<>(3);
+    private Bitmap preview(JSONArray commands){
+        String key=commands.toString();
+        Bitmap page=sheets.get(key);
+        if(page==null){
+            page=Bitmap.createBitmap(1190,1684,Bitmap.Config.ARGB_8888);
+            Canvas paper=new Canvas(page);
+            paper.scale(2,2);
+            paint(paper,commands);
+            sheets.put(key,page);
+        }
+        return page;
+    }
     private final HashMap<String,Integer> colors=new HashMap<>();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG|Paint.FILTER_BITMAP_FLAG);
     Draw(Context ctx){
@@ -34,18 +47,20 @@ final class Draw {
         return b;
     }
     void paint(Canvas canvas,JSONArray commands){
-        Rect visible=canvas.getClipBounds();
+
         for(int j=0;j<commands.length();j++){
             JSONArray a=commands.optJSONArray(j);
             String k=a.optString(0);
             int x=a.optInt(1),y=a.optInt(2),w=a.optInt(3),h=a.optInt(4);
             if(w<1)continue;
             if(k.equals("p")){
-                canvas.save();canvas.translate(x,y);canvas.scale(w/595f,w/595f);
-                paint(canvas,a.optJSONArray(4));canvas.restore();continue;
+                Bitmap page=preview(a.optJSONArray(4));
+                p.setColorFilter(null);p.setColor(Color.WHITE);
+                canvas.drawBitmap(page,null,new RectF(x,y,x+w,y+w*842f/595f),p);
+                continue;
             }
             boolean isText=k.equals("t");
-            if(y>visible.bottom+32||y+(isText?35:h)<visible.top)continue;
+
             p.setStyle(Paint.Style.FILL);p.setColorFilter(null);
             if(isText){
                 String value=a.optString(4);if(value.length()==0)continue;

@@ -425,6 +425,7 @@ impl App {
                     && list.len() >= 4
                     && (0..4).all(|j| {
                         list[j]["id"] == PARTS[j]
+                            && list[j]["modified"] != true
                             && s(&list[j]["text"]).chars().count() < 62
                             && list[j]["fmt"]["scale"].as_f64().unwrap_or(1.) == 1.
                     })
@@ -534,7 +535,12 @@ impl App {
                                     v,
                                     size,
                                     fmt["bold"] == true,
-                                    ink,
+                                    match s(&fmt["color"]) {
+                                        "teal" => "#087668",
+                                        "navy" => "#1a5483",
+                                        "brick" => "#ba543a",
+                                        _ => ink,
+                                    },
                                     fmt["align"] != "center",
                                 );
                                 if fmt["underline"] == true {

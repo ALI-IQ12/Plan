@@ -153,7 +153,13 @@ impl Canvas {
         let st = st.as_ref();
         self.bx(x, y, w, h, 12, bg, edge);
         if !k.is_empty() {
-            self.icon(x + w - 20, y + h / 2, 18, k, fg)
+            self.icon(
+                if st.is_empty() { x + w / 2 } else { x + w - 20 },
+                y + h / 2,
+                18,
+                k,
+                fg,
+            )
         }
         self.mid(
             x + 7,

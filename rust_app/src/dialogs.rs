@@ -773,6 +773,14 @@ impl App {
                 check!("bold", "خط عريض");
                 check!("underline", "تسطير");
                 check!("center", "توسيط");
+                options!(
+                    ["تلقائي", "زمردي", "أزرق", "آجري"],
+                    ["default", "teal", "navy", "brick"]
+                        .iter()
+                        .position(|v| p["color"] == *v)
+                        .unwrap_or(0),
+                    "color"
+                );
                 label!("حجم نص الفقرة");
                 options!(
                     ["صغير", "عادي", "كبير", "أكبر"],

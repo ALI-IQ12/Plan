@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
             GradientDrawable mask=new GradientDrawable();mask.setColor(draw.color(scene.optString("bg")));mask.setCornerRadius(px(22));v.setBackground(mask);v.setClipToOutline(true);
         }else v.setBackgroundColor(draw.color(scene.optString("bg")));
         v.addView(new Surface(scene),new FrameLayout.LayoutParams(px(390),h));
-        v.post(()->v.scrollTo(0,position));
+        v.post(()->{v.scrollTo(0,position);v.getChildAt(0).invalidate();});
     }
     void display(JSONObject out,boolean fresh){
         if(out==null||isDestroyed()||scale<=0)return;

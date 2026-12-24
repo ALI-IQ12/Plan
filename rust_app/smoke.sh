@@ -7,7 +7,7 @@ mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager "platform-tools" emulator "$image"
 echo no | avdmanager create avd -f -n khattati -k "$image" -d pixel_6
-sed -i -E 's/^hw.lcd.width.*/hw.lcd.width=780/;s/^hw.lcd.height.*/hw.lcd.height=1688/;s/^hw.lcd.density.*/hw.lcd.density=320/' "$ANDROID_AVD_HOME/khattati.avd/config.ini"
+sed -i -E 's/^hw.lcd.width.*/hw.lcd.width=1170/;s/^hw.lcd.height.*/hw.lcd.height=2532/;s/^hw.lcd.density.*/hw.lcd.density=480/' "$ANDROID_AVD_HOME/khattati.avd/config.ini"
 if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
 "$ANDROID_HOME/emulator/emulator" -avd khattati -no-window -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -no-snapshot >"$RUNNER_TEMP/avd.log" 2>&1 &
 emu=$!
@@ -49,7 +49,41 @@ else:
 PY
  sleep 1
 }
+restart(){
+ adb shell am force-stop "$app"
+ adb shell am start -W -n "$app/iq.school.khattati.plan.MainActivity"
+ sleep 3
+}
 snap daily
+tap 'اختر الصف الدراسي'
+snap grades
+adb shell input keyevent 4
+sleep 1
+tap 'الخطة السنوية'
+snap annual
+tap 'التقويم العراقي'
+snap calendar
+tap 'الخطة اليومية'
+tap 'تغيير الدرس'
+snap lessons
+adb shell input keyevent 4
+sleep 1
+adb shell input swipe 580 2000 580 300 950
+sleep 2
+snap paper
+tap 'تكبير' && snap integers
+restart
+adb shell input swipe 580 2000 580 290 830
+sleep 2
+tap 'تصميم الورقة' || { adb shell input swipe 550 1550 550 850 500; sleep 2; tap 'تصميم الورقة'; }
+snap designs
+restart
+tap 'الخطة السنوية'
+adb shell input swipe 580 2000 580 400 950
+sleep 2
+snap annualpaper
+tap 'تكبير' && snap schedule
+restart
 tap 'اختر الصف الدراسي'
 snap grades
 tap 'الصف الرابع الابتدائي'
@@ -59,14 +93,16 @@ snap topics
 adb shell input keyevent 4
 sleep 1
 tap 'الخطة السنوية'
-snap annual
+snap grade4year
 tap 'التقويم العراقي'
-snap calendar
+snap grade4calendar
 tap 'الخطة اليومية'
 tap 'حفظ الخطة'
 snap save
 tap 'الصف كاملًا بدون يوم وتاريخ'
 snap course
+sleep 2
+snap coursecheck
 tap 'حفظ PDF'
 for i in {1..90}; do
     if adb shell dumpsys window | grep 'mCurrentFocus' | grep -iq documentsui;then break;fi

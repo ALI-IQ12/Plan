@@ -208,7 +208,14 @@ pub fn parts(plan: &V, l: &V) -> Vec<V> {
                 .find(|r| r["id"] == item["id"])
                 .cloned()
                 .unwrap_or(json!({"s":1,"fmt":{}}));
+            if let Some(fmt) = saved["fmt"].get(s(&item["id"])) {
+                row["fmt"] = fmt.clone();
+                if fmt["line"] == true {
+                    row["fmt"]["underline"] = json!(true)
+                }
+            }
             if item["text"].is_string() && item["text"] != row["text"] {
+                row["modified"] = json!(true);
                 row["figure"] = V::Null
             }
             for (k, v) in item.as_object()? {
@@ -226,10 +233,46 @@ pub fn parts(plan: &V, l: &V) -> Vec<V> {
 }
 pub fn fresh(old: &V) -> V {
     let mut db = json!({"ui":{"hue":"slate","mode":if old["dark"]==true{"dark"}else{"light"},"order":{},"hide":{},"favorites":[],"recent":[]}});
-    for k in SCOPES {
-        db["ui"]["order"][k] = json!((0..SECTIONS[SCOPES.iter().position(|&i| i == k).unwrap()]
-            .len())
-            .collect::<Vec<_>>());
+    let prefs = &old["ui"];
+    for key in ["hue", "mode", "font"] {
+        if prefs[key].is_string() {
+            db["ui"][key] = prefs[key].clone()
+        }
+    }
+    for key in ["favorites", "recent"] {
+        if prefs[key].is_array() {
+            db["ui"][key] = prefs[key].clone()
+        }
+    }
+    db["ui"]["fold"] = json!(prefs["foldDates"] == true);
+    let layouts: [&[&str]; 3] = [
+        &["hero", "times", "paper", "progress", "mini", "late"],
+        &[
+            "stats", "review", "paper", "track", "progress", "details", "late",
+        ],
+        &["calendar", "events", "details"],
+    ];
+    for (section, k) in SCOPES.into_iter().enumerate() {
+        let names = layouts[section];
+        let mut order = vec![];
+        for value in arr(&prefs[format!("order{section}")]) {
+            if let Some(i) = names.iter().position(|key| *key == s(value)) {
+                if !order.contains(&i) {
+                    order.push(i)
+                }
+            }
+        }
+        for (i, key) in names.iter().enumerate() {
+            if !order.contains(&i) {
+                order.push(i)
+            }
+            if !matches!(*key, "calendar" | "paper")
+                && prefs[format!("hide{section}.{key}")] == true
+            {
+                db["ui"]["hide"][format!("{k}{i}")] = json!(true);
+            }
+        }
+        db["ui"]["order"][k] = json!(order);
         if k == "calendar" {
             continue;
         }

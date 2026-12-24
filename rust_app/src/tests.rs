@@ -136,9 +136,18 @@ fn update_and_tracking() {
     assert!(b.row(1).done);
     assert_eq!(b.state()["teacher"], "اختبار");
     assert_eq!(parts(b.plan(), b.lesson())[5]["text"], "مثال جديد");
+    a.act("undo", "");
+    assert_ne!(parts(a.plan(), a.lesson())[5]["text"], "مثال جديد");
+    a.act("redo", "");
+    assert_eq!(parts(a.plan(), a.lesson())[5]["text"], "مثال جديد");
     let mut legacy = a.state().clone();
+    legacy["ui"] =
+        json!({"favorites":["river"],"font":"l","order0":["paper","hero"],"hide0.progress":true});
     legacy["annualGrade"] = json!(3);
     let mut m = App::new(&legacy.to_string(), "2026-10-06", false);
+    assert_eq!(m.db["ui"]["order"]["day"][0], 2);
+    assert_eq!(m.db["ui"]["favorites"][0], "river");
+    assert_eq!(m.db["ui"]["hide"]["day3"], true);
     assert!(m.row(1).done);
     m.act("nav:1", "");
     assert_eq!(m.g(), 3);

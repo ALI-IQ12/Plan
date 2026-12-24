@@ -6,7 +6,7 @@ impl App {
         let height = if annual {
             119 + self.table.rows.len() as i32 * 54
         } else {
-            176 + list.len() as i32 * 82
+            224 + list.len() as i32 * 82
         };
         c.card(y, height);
         c.icon(354, y + 30, 20, "edit", c.accent);
@@ -44,6 +44,11 @@ impl App {
                 );
             }
         } else {
+            c.ib(344, y + 79, "undo", c.accent, "undo", "تراجع");
+            c.ib(302, y + 79, "redo", c.accent, "redo", "إعادة");
+            c.mid(134, y + 79, 142, "حُفظ تلقائيًا", 12, false, c.muted);
+            c.btn(26, y + 60, 100, 38, "eye", "معاينة", 2, "magnify");
+            let y = y + 48;
             let style = &self.plan()["edits"][s(&self.lesson()["id"])]["style"];
             for (i, k) in ["explain", "explore", "verify"].iter().enumerate() {
                 c.btn(

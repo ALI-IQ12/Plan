@@ -118,6 +118,34 @@ impl App {
         let k = self.k();
         let l = self.lesson();
         let id = s(&l["id"]);
+        if matches!(
+            a,
+            "up" | "down"
+                | "hide"
+                | "resetApply"
+                | "style"
+                | "partSave"
+                | "partDelete"
+                | "partReset"
+                | "undo"
+                | "redo"
+        ) {
+            let before = self.plan()["edits"][id].clone();
+            let stacks = self.edits.entry(id.into()).or_default();
+            if a == "undo" || a == "redo" {
+                let from = usize::from(a == "redo");
+                if let Some(item) = stacks[from].pop() {
+                    stacks[1 - from].push(before);
+                    self.pm()["edits"][id] = item;
+                }
+                return;
+            }
+            if stacks[0].len() == 60 {
+                stacks[0].remove(0);
+            }
+            stacks[0].push(before);
+            stacks[1].clear();
+        }
         match a {
             "" => {}
             "todayChanged" => self.today = text.into(),
@@ -628,13 +656,14 @@ impl App {
                 let rows = parts(self.plan(), l);
                 self.part = if a == "add" { rows.len() } else { i };
                 let mut row=rows.get(self.part).cloned().unwrap_or_else(||json!({"title":"","text":"","custom":true,"id":format!("new{}",rows.len()),"s":1}));
-                for key in ["bold", "underline", "scale"] {
+                for key in ["bold", "underline", "scale", "color"] {
                     row[key] = row["fmt"][key].clone()
                 }
                 row["center"] = json!(row["fmt"]["align"] == "center");
                 self.params = row;
                 self.show("part")
             }
+            "color" => self.params["color"] = json!(["default", "teal", "navy", "brick"][i]),
             "scale" => self.params["scale"] = json!([0.9, 1., 1.15, 1.3][i]),
             "session" => self.params["s"] = json!(i + 1),
             "partSave" | "partDelete" | "partReset" => {
@@ -655,7 +684,7 @@ impl App {
                         return;
                     }
                     row["modified"] = json!(true);
-                    row["fmt"] = json!({"bold":row["bold"],"underline":row["underline"],"scale":row["scale"],"align":if row["center"]==true{"center"}else{"right"}});
+                    row["fmt"] = json!({"color":row["color"],"bold":row["bold"],"underline":row["underline"],"scale":row["scale"],"align":if row["center"]==true{"center"}else{"right"}});
                     if j == rows.len() {
                         rows.push(row)
                     } else {
