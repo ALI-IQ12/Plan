@@ -114,6 +114,10 @@ impl App {
         let v = tokens.next().unwrap_or("");
         let i = v.parse::<usize>().unwrap_or(0);
         let z = tokens.next().unwrap_or("0").parse::<usize>().unwrap_or(0);
+        if self.picker.is_some() && !matches!(a, "todayChanged" | "") {
+            self.pick_action(a, v);
+            return;
+        }
         let d = self.dialog.clone();
         let k = self.k();
         let l = self.lesson();
@@ -200,52 +204,25 @@ impl App {
                 self.dirty = true;
                 self.close()
             }
+            "field" if matches!(v, "start" | "end" | "limit" | "ref" | "province") => {
+                self.pick_field(v)
+            }
             "field" => {
                 let val = s(&self.params[v]);
-                self.effect = match v {
-                    "start" | "end" | "limit" | "ref" => {
-                        json!(["date", format!("input:{v}"), val, v == "ref"])
-                    }
-                    "province" => json!([
-                        "list",
-                        "input:province",
-                        [
-                            "بغداد",
-                            "الأنبار",
-                            "البصرة",
-                            "النجف",
-                            "المثنى",
-                            "القادسية",
-                            "بابل",
-                            "ذي قار",
-                            "ديالى",
-                            "صلاح الدين",
-                            "كربلاء",
-                            "كركوك",
-                            "ميسان",
-                            "نينوى",
-                            "واسط",
-                            "أربيل",
-                            "دهوك",
-                            "السليمانية",
-                            "حلبجة"
-                        ]
-                    ]),
-                    _ => json!([
-                        "text",
-                        format!("input:{v}"),
-                        val,
-                        match v {
-                            "teacher" => "اسم المعلّم",
-                            "group" => "الشعبة",
-                            "school" => "المدرسة",
-                            "name" => "اسم الفترة",
-                            "title" => "عنوان الفقرة",
-                            _ => "نص الفقرة",
-                        },
-                        v == "text"
-                    ]),
-                }
+                self.effect = json!([
+                    "text",
+                    format!("input:{v}"),
+                    val,
+                    match v {
+                        "teacher" => "اسم المعلّم",
+                        "group" => "الشعبة",
+                        "school" => "المدرسة",
+                        "name" => "اسم الفترة",
+                        "title" => "عنوان الفقرة",
+                        _ => "نص الفقرة",
+                    },
+                    v == "text"
+                ]);
             }
             "input" => {
                 self.params[v] = json!(text);
@@ -375,6 +352,7 @@ impl App {
             }
             "try" => {
                 self.trial = i;
+                self.leaf = 0;
                 self.show("trial")
             }
             "category" => self.category = i,
@@ -399,11 +377,10 @@ impl App {
                 }
                 self.notice = "تم اعتماد التصميم".into()
             }
-            "zoom" => self.effect = json!(["zoom"]),
             "leaf+" | "leaf-" => {
                 let trial = d == "trial";
                 let len = self
-                    .sheet(if trial { self.trial } else { self.design() }, self.at, 0)
+                    .preview_pages(if trial { self.trial } else { self.design() })
                     .len();
                 if a == "leaf+" {
                     if self.leaf + 1 < len {
@@ -575,7 +552,7 @@ impl App {
                 self.params=existing.cloned().unwrap_or_else(||json!({"name":"","type":"official","start":t,"end":t,"province":self.plan()["config"]["province"]}));
                 self.show("event")
             }
-            "types" => self.effect = json!(["list", "type", TYPES]),
+            "types" => self.pick_field("type"),
             "type" => {
                 self.params["type"] =
                     json!(KINDS[TYPES.iter().position(|t| *t == text).unwrap_or(0)])

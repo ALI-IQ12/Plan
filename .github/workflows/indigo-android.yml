@@ -59,7 +59,7 @@ jobs:
       - name: Prepare pinned signer and expected Android version
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1"
-          sed -i 's/^version:.*/version: 3.1.0+18/' flutter_app/pubspec.yaml
+          sed -i 's/^version:.*/version: 3.1.1+19/' flutter_app/pubspec.yaml
       - name: Verify identity and sign
         env:
           KHATTATI_KEYSTORE_BASE64: ${{ secrets.KHATTATI_KEYSTORE_BASE64 }}
@@ -74,7 +74,7 @@ jobs:
           unset KHATTATI_KEYSTORE_BASE64 KHATTATI_KEYSTORE_PASSWORD
           mkdir signed
           bash flutter_app/tool/sign_release.sh unsigned/Khattati-unsigned.apk \
-            "$private/release.p12" "$private/store.pass" signed/Khattati-Rust-3.1.0.apk
+            "$private/release.p12" "$private/store.pass" signed/Khattati-Rust-3.1.1.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: indigo-signed
@@ -93,10 +93,10 @@ jobs:
           name: indigo-signed
       - name: Check in-place installation, screens and offline PDF output
         run: |
-          sha256sum --check Khattati-Rust-3.1.0.apk.sha256
-          curl --fail --location --retry 3 -o previous.apk https://github.com/ALI-IQ12/Plan/releases/download/v3.0.0/Khattati-Flutter-3.0.0.apk
-          echo '59e94f230e3906017b429dcff20a042e0db17007d2e7499895c941fa95b726c7  previous.apk' | sha256sum --check
-          bash rust_app/smoke.sh Khattati-Rust-3.1.0.apk
+          sha256sum --check Khattati-Rust-3.1.1.apk.sha256
+          curl --fail --location --retry 3 -o previous.apk https://github.com/ALI-IQ12/Plan/releases/download/v3.1.0/Khattati-Rust-3.1.0.apk
+          echo 'f19872f478f919ebc2e4f93a37f9cfbbee98be26a4f2bab9e4646a5cb8b3b58f  previous.apk' | sha256sum --check
+          bash rust_app/smoke.sh Khattati-Rust-3.1.1.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

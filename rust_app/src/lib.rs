@@ -8,6 +8,7 @@ mod model;
 mod paint;
 mod paper;
 mod pdf;
+mod pickers;
 mod views;
 pub struct App {
     db: V,
@@ -32,6 +33,7 @@ pub struct App {
     focus: bool,
     part: usize,
     edits: std::collections::HashMap<String, [Vec<V>; 2]>,
+    picker: Option<pickers::Picker>,
     params: V,
     effect: V,
     dirty: bool,
@@ -69,6 +71,7 @@ impl App {
             focus: false,
             part: 0,
             edits: Default::default(),
+            picker: None,
             params: V::Null,
             effect: V::Null,
             dirty: false,
@@ -166,7 +169,13 @@ impl App {
         if !self.dialog.is_empty() {
             self.dialogue(&mut d)
         }
-        let out = json!({"body":c.finish(),"sheet":d.finish(),"effect":self.effect,"notice":self.notice,"reset":self.reset,"dark":self.db["ui"]["mode"]=="dark","key":self.dialog});
+        let palette = json!({"base":c.base,"muted":c.muted,"accent":c.accent,"line":c.line,"ink":c.ink,"card":c.card,"bg":c.bg,"soft":c.soft,"factor":c.factor,"night":c.night});
+        let key = if self.picker.is_some() {
+            "picker"
+        } else {
+            &self.dialog
+        };
+        let out = json!({"palette":palette,"body":c.finish(),"sheet":d.finish(),"effect":self.effect,"notice":self.notice,"reset":self.reset,"dark":self.db["ui"]["mode"]=="dark","key":key});
         self.notice.clear();
         self.reset = false;
         self.effect = V::Null;

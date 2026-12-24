@@ -231,6 +231,7 @@ impl App {
                 }
                 index += 1;
                 let mut subjects = vec![];
+                let mut topics = std::collections::HashSet::new();
                 let mut chapters = vec![];
                 for day in &days {
                     for row in self.table.rows.iter().filter(|r| &r.day == day) {
@@ -239,12 +240,10 @@ impl App {
                         if !chapters.contains(&chap) {
                             chapters.push(chap)
                         }
-                        subjects.push(format!(
-                            "{}    ·    {}    ·    {}",
-                            s(&a["title"]),
-                            session(row.i, a),
-                            fmt(day, false)
-                        ))
+                        // Keep both sessions in the schedule but print the lesson once per week.
+                        if topics.insert(row.topic) {
+                            subjects.push(s(&a["title"]).to_owned())
+                        }
                     }
                     if arr(&cfg["days"]).iter().any(|v| n(v) == wd(day)) {
                         for e in &self.table.events {
@@ -260,7 +259,10 @@ impl App {
                 if subjects.is_empty() {
                     subjects.push("احتياط".to_owned())
                 }
-                let h = 38.max(subjects.len() as i32 * 14 + 8);
+                let lines = wrap(&chapters.join(" · "), 17);
+                let h = 38
+                    .max(subjects.len() as i32 * 16 + 8)
+                    .max(lines.len() as i32 * 12 + 8);
                 space!(h);
                 let bg = if index % 2 == 0 { W } else { light };
                 for (x, w) in [(527, 68), (431, 96), (328, 103), (0, 328)] {
@@ -289,7 +291,6 @@ impl App {
                     false,
                     main,
                 );
-                let lines = wrap(&chapters.join(" · "), 17);
                 for (i, v) in lines.iter().enumerate() {
                     c.mid(
                         332,
@@ -304,17 +305,23 @@ impl App {
                 for (i, v) in subjects.iter().enumerate() {
                     c.rt(
                         6,
-                        y + (h - 14 * subjects.len() as i32) / 2 + 7 + i as i32 * 14,
+                        y + (h - 16 * subjects.len() as i32) / 2 + 8 + i as i32 * 16,
                         316,
                         v,
-                        10,
+                        11,
                         false,
                         ink,
                     )
                 }
                 y += h;
             }
-            for r in self.table.rows.iter().filter(|r| r.day.is_empty()) {
+            let mut pending = std::collections::HashSet::new();
+            for r in self
+                .table
+                .rows
+                .iter()
+                .filter(|r| r.day.is_empty() && pending.insert(r.topic))
+            {
                 space!(22);
                 field(
                     &mut c,
@@ -322,11 +329,7 @@ impl App {
                     y,
                     595,
                     22,
-                    &format!(
-                        "غير مجدولة   /   {}   /   {}",
-                        s(&self.list[r.topic]["title"]),
-                        session(r.i, self.list[r.topic])
-                    ),
+                    &format!("غير مجدولة   /   {}", s(&self.list[r.topic]["title"])),
                     true,
                     deep,
                     light,

@@ -1,73 +1,108 @@
 use super::*;
 impl App {
+    pub(super) fn preview_pages(&self, design: usize) -> Vec<V> {
+        let p = &self.params;
+        if self.dialog == "trial" && p["fromCourse"] == true {
+            self.sheet(
+                design,
+                n(&p["topic"]),
+                if p["manual"] == true { 2 } else { 1 },
+            )
+        } else {
+            self.sheet(design, self.at, 0)
+        }
+    }
     pub(super) fn dialogue(&self, c: &mut Canvas) {
         let plot = self.dialog.as_str();
         let mut y = 74;
-        let title = match plot {
-            "grade" | "topicGrade" => {
-                for i in 1..=6 {
-                    let chosen = i == self.g();
-                    let x = if i % 2 == 1 { 200 } else { 14 };
-                    let t = y + ((i as i32 - 1) / 2) * 106;
-                    c.bx(
-                        x,
-                        t,
-                        176,
-                        96,
-                        17,
-                        if chosen { c.soft } else { c.bg },
-                        if chosen { c.accent } else { c.line },
-                    );
-                    c.bx(
-                        x + 130,
-                        t + 11,
-                        34,
-                        34,
-                        11,
-                        if chosen { c.base } else { c.card },
-                        "",
-                    );
-                    c.mid(
-                        x + 130,
-                        t + 28,
-                        34,
-                        ar(i),
-                        17,
-                        true,
-                        if chosen { GOLD } else { c.accent },
-                    );
-                    if chosen {
-                        c.bx(x + 12, t + 12, 24, 24, 12, c.base, "");
-                        c.icon(x + 24, t + 24, 16, "tick", W)
+        let title = if let Some(picker) = &self.picker {
+            picker.render(c, &mut y, &self.today, &self.params)
+        } else {
+            match plot {
+                "grade" | "topicGrade" => {
+                    for i in 1..=6 {
+                        let chosen = i == self.g();
+                        let x = if i % 2 == 1 { 200 } else { 14 };
+                        let t = y + ((i as i32 - 1) / 2) * 106;
+                        c.bx(
+                            x,
+                            t,
+                            176,
+                            96,
+                            17,
+                            if chosen { c.soft } else { c.bg },
+                            if chosen { c.accent } else { c.line },
+                        );
+                        c.bx(
+                            x + 130,
+                            t + 11,
+                            34,
+                            34,
+                            11,
+                            if chosen { c.base } else { c.card },
+                            "",
+                        );
+                        c.mid(
+                            x + 130,
+                            t + 28,
+                            34,
+                            ar(i),
+                            17,
+                            true,
+                            if chosen { GOLD } else { c.accent },
+                        );
+                        if chosen {
+                            c.bx(x + 12, t + 12, 24, 24, 12, c.base, "");
+                            c.icon(x + 24, t + 24, 16, "tick", W)
+                        }
+                        c.rt(
+                            x + 8,
+                            t + 59,
+                            155,
+                            grade(i),
+                            13,
+                            true,
+                            if chosen { c.accent } else { c.ink },
+                        );
+                        c.rt(
+                            x + 8,
+                            t + 80,
+                            155,
+                            format!("{} موضوعًا", ar(cat(i).len())),
+                            11,
+                            false,
+                            c.muted,
+                        );
+                        c.hit(x, t, 176, 96, format!("grade:{i}"), &grade(i))
                     }
-                    c.rt(
-                        x + 8,
-                        t + 59,
-                        155,
-                        grade(i),
-                        13,
-                        true,
-                        if chosen { c.accent } else { c.ink },
-                    );
-                    c.rt(
-                        x + 8,
-                        t + 80,
-                        155,
-                        format!("{} موضوعًا", ar(cat(i).len())),
-                        11,
-                        false,
-                        c.muted,
-                    );
-                    c.hit(x, t, 176, 96, format!("grade:{i}"), &grade(i))
+                    y += 318;
+                    "اختر الصف الدراسي".to_owned()
                 }
-                y += 318;
-                "اختر الصف الدراسي".to_owned()
+                _ => self.menu(c, &mut y),
             }
-            _ => self.menu(c, &mut y),
         };
-        c.rt(62, 31, 313, title, 16, true, c.ink);
-        c.ib(33, 31, "x", c.muted, "close", "إغلاق");
-        c.bx(0, 60, 390, 1, 0, c.line, "");
+        let icon = match plot {
+            _ if self.picker.is_some() => self.picker.as_ref().unwrap().icon(),
+            "grade" | "topicGrade" => "cap",
+            "pick" | "chapters" | "jump" | "samples" => "book",
+            "profile" => "person",
+            "gallery" | "trial" => "palette",
+            "magnify" => "expand",
+            "save" | "course" => "download",
+            "print" => "print",
+            "part" => "pen",
+            "reset" => "warn",
+            "about" => "note",
+            "prefs" => "tune",
+            _ => "cal",
+        };
+        c.bx(174, 7, 42, 4, 2, c.line, "");
+        c.bx(338, 18, 38, 38, 13, c.soft, "");
+        c.icon(357, 37, 22, icon, c.accent);
+        c.rt(62, 37, 265, title, 16, true, c.ink);
+        c.bx(14, 19, 36, 36, 18, c.bg, "");
+        c.ib(32, 37, "x", c.muted, "close", "إغلاق");
+        c.bx(14, 65, 362, 1, 0, c.line, "");
         c.bg = c.card;
         c.height = y + 12;
     }
@@ -122,16 +157,45 @@ impl App {
             ($label:expr,$key:expr,$icon:expr) => {{
                 label!($label);
                 let v = s(&p[$key]);
-                line!(
-                    $icon,
-                    if v.is_empty() {
-                        "ــــــــــ"
-                    } else {
-                        v
-                    },
-                    0,
-                    format!("field:{}", $key)
-                )
+                let hint = match $icon {
+                    "down" => "اختر المحافظة",
+                    "cal" => "اختر التاريخ",
+                    _ => "اضغط للكتابة",
+                };
+                let text = if v.is_empty() {
+                    hint.to_string()
+                } else if $icon == "cal" {
+                    fmt(v, true)
+                } else {
+                    v.to_string()
+                };
+                c.bx(14, *y, 362, 48, 14, c.card, c.line);
+                c.bx(332, *y + 7, 34, 34, 11, c.soft, "");
+                c.icon(
+                    349,
+                    *y + 24,
+                    18,
+                    if $icon == "down" { "pin" } else { $icon },
+                    c.accent,
+                );
+                c.rt(
+                    55,
+                    *y + 24,
+                    266,
+                    text,
+                    13,
+                    !v.is_empty(),
+                    if v.is_empty() { c.muted } else { c.ink },
+                );
+                c.icon(
+                    37,
+                    *y + 24,
+                    16,
+                    if $icon == "pen" { "left" } else { "down" },
+                    c.accent,
+                );
+                c.hit(14, *y, 362, 48, format!("field:{}", $key), $label);
+                *y += 56;
             }};
         }
         macro_rules! check {
@@ -270,12 +334,18 @@ impl App {
                 }
             }
             "chapters" => {
-                line!("book", "جميع الفصول", 2, "chapter:0");
+                line!(
+                    if self.chapter == 0 { "check" } else { "book" },
+                    "جميع الفصول",
+                    if self.chapter == 0 { 2 } else { 0 },
+                    "chapter:0"
+                );
                 for l in self.list.iter().filter(|l| l["kind"] == "تمهيد") {
+                    let chosen = n(&l["chapter"]) == self.chapter;
                     line!(
-                        "book",
+                        if chosen { "check" } else { "book" },
                         s(&l["chapterName"]),
-                        0,
+                        if chosen { 2 } else { 0 },
                         format!("chapter:{}", n(&l["chapter"]))
                     )
                 }
@@ -373,7 +443,7 @@ impl App {
                 "تخصيص الواجهة".into()
             }
             "about" => {
-                label!("خطتي ٣.١.٠");
+                label!("خطتي ٣.١.١");
                 help!("تطبيق أندرويد بلغة Rust. تُحفظ خططك وبيانات المعلّم على هذا الجهاز.");
                 line!("tick", "تمّ", 1, "close");
                 "عن التطبيق".into()
@@ -593,11 +663,7 @@ impl App {
                     c.btn(186, *y, 190, 44, "tick", "اعتماد التصميم", 1, "accept");
                     *y += 53
                 }
-                let pages = if p["fromCourse"] == true {
-                    self.sheet(i, n(&p["topic"]), if p["manual"] == true { 2 } else { 1 })
-                } else {
-                    self.sheet(i, self.at, 0)
-                };
+                let pages = self.preview_pages(i);
                 let j = self.leaf.min(pages.len() - 1);
                 c.ops.push(json!(["p", 6, *y, 378, pages[j]]));
                 c.hit(6, *y, 378, 535, "zoom", "تكبير");
@@ -646,7 +712,8 @@ impl App {
                         fmt(s(&p[k]), true),
                         0,
                         format!("field:{k}"),
-                    )
+                    );
+                    c.hits.last_mut().unwrap()[5] = json!(t);
                 }
                 *y += 88;
                 label!("أيام تدريس الرياضيات");

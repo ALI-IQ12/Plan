@@ -6,15 +6,13 @@ import android.content.res.Configuration;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import android.print.*;
-import android.net.Uri;
 import org.json.*;
 import java.io.*;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
@@ -34,7 +32,7 @@ public final class MainActivity extends Activity {
     private JSONObject last;
     private File pending;
     private boolean ready;
-    private volatile boolean cancel;
+    private int parentScroll;
     private float downX,downY;
     private String today;
     private boolean night(){return (getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;}
@@ -129,7 +127,8 @@ public final class MainActivity extends Activity {
                     sheet.setImageBitmap(draw.preview(pages.optJSONArray(i)));
                     sheet.setScaleType(ImageView.ScaleType.FIT_XY);
                     sheet.setContentDescription("معاينة الورقة "+(i+1));
-                    sheet.setOnClickListener(v->act("zoom"));
+                    final int pageIndex=i;
+                    sheet.setOnClickListener(v->zoom(pages.optJSONArray(pageIndex)));
                     column.addView(sheet,new LinearLayout.LayoutParams(width,Math.round(width*842f/595f)));
                 }
                 LayoutParams lp=new LayoutParams(width,px(op.optInt(4)),Gravity.LEFT|Gravity.TOP);
@@ -140,7 +139,21 @@ public final class MainActivity extends Activity {
             for(int i=0;i<hits.length();i++){
                 JSONArray h=hits.optJSONArray(i);String a=h.optString(4);View button=new View(MainActivity.this);
                 button.setContentDescription(h.optString(5).isEmpty()?a:h.optString(5));button.setFocusable(true);
-                button.setOnClickListener(v->act(a));button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x338ba3ff),null,new android.graphics.drawable.ColorDrawable(0xffffffff)));
+                button.setOnClickListener(v->{
+                    if(!a.equals("zoom")){act(a);return;}
+                    for(int t=0;t<commands.length();t++){
+                        JSONArray op=commands.optJSONArray(t);
+                        if(op.optString(0).equals("p")){zoom(op.optJSONArray(4));return;}
+                        if(op.optString(0).equals("coursePreview")){
+                            ScrollView window=(ScrollView)getChildAt(0);
+                            int pageHeight=Math.round(px(op.optInt(3))*842f/595f);
+                            JSONArray pages=op.optJSONArray(5);
+                            int index=Math.min(pages.length()-1,(window.getScrollY()+window.getHeight()/2)/pageHeight);
+                            zoom(pages.optJSONArray(index));return;
+                        }
+                    }
+                });
+                button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x338ba3ff),null,new android.graphics.drawable.ColorDrawable(0xffffffff)));
                 LayoutParams lp=new LayoutParams(px(h.optInt(2)),px(h.optInt(3)),Gravity.LEFT|Gravity.TOP);
                 lp.leftMargin=px(h.optInt(0));lp.topMargin=px(h.optInt(1));addView(button,lp);
             }
@@ -167,9 +180,14 @@ public final class MainActivity extends Activity {
         shade.setVisibility(modal?View.VISIBLE:View.GONE);
         if(modal){
             if(!open.equals(key)){
+                if(key.equals("picker"))parentScroll=panel.getScrollY();
                 shade.removeView(panel);panel=scroll();shade.addView(panel);
             }
             place(panel,out.optJSONObject("sheet"),!open.equals(key));
+            if(open.equals("picker")&&!key.equals("picker")){
+                ScrollView parent=panel;int offset=parentScroll;
+                parent.post(()->parent.scrollTo(0,offset));
+            }
         }
         open=key;
     }
@@ -177,36 +195,14 @@ public final class MainActivity extends Activity {
         String a=e.optString(0),key=e.optString(1),value=e.optString(2);
         if(a.equals("exit")){finish();return;}
         if(a.equals("pdf")){export(e);return;}
-        if(a.equals("zoom")){
-            JSONArray ops=last.optJSONObject("sheet").optJSONArray("ops");
-            for(int j=0;j<ops.length();j++){JSONArray op=ops.optJSONArray(j);if(op.optString(0).equals("coursePreview")){zoom(op.optJSONArray(5).optJSONArray(0));break;}if(op.optString(0).equals("p")){zoom(op.optJSONArray(4));break;}}
-            return;
-        }
-        if(a.equals("date")){
-            LocalDate day;try{day=LocalDate.parse(value);}catch(Exception ignored){day=LocalDate.parse(today);}
-            DatePickerDialog picker=new DatePickerDialog(this,(view,y,m,d)->act(key,LocalDate.of(y,m+1,d).toString()),day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());
-            if(e.optBoolean(3))picker.setButton(DialogInterface.BUTTON_NEUTRAL,"مسح",(dlg,w)->act(key,""));
-            picker.show();return;
-        }
-        AlertDialog.Builder b=new AlertDialog.Builder(this);
-        if(a.equals("list")){
-            JSONArray rows=e.optJSONArray(2);String[] items=new String[rows.length()];
-            for(int i=0;i<items.length;i++)items[i]=rows.optString(i);
-            b.setItems(items,(dlg,i)->act(key,items[i])).show();return;
-        }
-        EditText t=new EditText(this);t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);t.setGravity(Gravity.RIGHT);
-        t.setTypeface(draw.regular);t.setTextSize(16);t.setSingleLine(!e.optBoolean(4));t.setMaxLines(e.optBoolean(4)?9:1);
-        t.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(e.optBoolean(4)?3000:100)});
-        t.setText(value);t.setSelection(t.length());t.setPadding(px(18),px(16),px(18),px(16));
-        AlertDialog dlg=b.setTitle(e.optString(3)).setView(t).setPositiveButton(key.equals("query")?"بحث":"حفظ",(d,i)->act(key,t.getText().toString())).setNegativeButton("إلغاء",null).create();
-        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        dlg.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);dlg.show();t.requestFocus();
+        if(a.equals("text"))dialogs(false).edit(e);
+    }
+    private IndigoDialogs dialogs(boolean full){
+        return new IndigoDialogs(this,draw,last.optJSONObject("palette"),full);
     }
     void zoom(JSONArray commands){
-        ScrollView vertical=scroll();HorizontalScrollView horizontal=new HorizontalScrollView(this);
-        int w=px(740);View view=new View(this){protected void onDraw(Canvas canvas){canvas.scale(w/595f,w/595f);draw.paint(canvas,commands);}};
-        horizontal.addView(view,new FrameLayout.LayoutParams(w,Math.round(w*842f/595f)));vertical.addView(horizontal);
-        new AlertDialog.Builder(this).setView(vertical).setPositiveButton("تمّ",null).show();horizontal.post(()->horizontal.fullScroll(View.FOCUS_RIGHT));
+        if(commands==null||commands.length()==0){message("تعذّر عرض الورقة");return;}
+        dialogs(true).zoom(draw.preview(commands),"معاينة الورقة");
     }
 
     private void clean(File dir){
@@ -218,10 +214,8 @@ public final class MainActivity extends Activity {
     private void export(JSONArray e){
         boolean print=e.optBoolean(1);int count=e.optInt(2),mode=e.optInt(3),leaf=e.optInt(4);
         String label=e.optString(5);
-        ProgressDialog dlg=new ProgressDialog(this);dlg.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        dlg.setTitle(count>0?"تجهيز خطة الصف":"تجهيز الخطة");dlg.setMax(Math.max(count,1));
-        cancel=false;dlg.setOnCancelListener(d->cancel=true);
-        dlg.setButton(DialogInterface.BUTTON_NEGATIVE,"إلغاء",(d,i)->cancel=true);dlg.show();
+        AtomicBoolean cancel=new AtomicBoolean();
+        IndigoDialogs.Progress dlg=dialogs(false).new Progress(count,print,()->cancel.set(true));
         WORK.execute(()->{
             File dir=new File(getCacheDir(),"sheets-"+System.nanoTime());
             Bitmap b=null;
@@ -230,9 +224,10 @@ public final class MainActivity extends Activity {
                 Draw writer=new Draw(this);b=Bitmap.createBitmap(1190,1684,Bitmap.Config.ARGB_8888);
                 int n=0;
                 for(int index=0;index<Math.max(count,1);index++){
-                    if(cancel||isDestroyed())throw new InterruptedException();
+                    if(cancel.get()||isDestroyed())throw new InterruptedException();
                     JSONArray pages=new JSONArray(sheets(count>0?index:-1,mode));
                     for(int j=0;j<pages.length();j++){
+                        if(cancel.get()||isDestroyed())throw new InterruptedException();
                         if(leaf>=0&&j!=Math.min(leaf,pages.length()-1))continue;
                         b.eraseColor(Color.WHITE);
                         Canvas canvas=new Canvas(b);canvas.scale(2,2);writer.paint(canvas,pages.getJSONArray(j));
@@ -243,7 +238,7 @@ public final class MainActivity extends Activity {
                     }
                     int progress=index+1;runOnUiThread(()->dlg.setProgress(progress));
                 }
-                if(cancel||isDestroyed())throw new InterruptedException();
+                if(cancel.get()||isDestroyed())throw new InterruptedException();
                 if(n==0||!pdf(dir.getAbsolutePath(),n))throw new IOException();
                 File file=new File(dir,"course.pdf");final int total=n;
                 for(int j=0;j<n;j++)new File(dir,j+".jpg").delete();
@@ -261,7 +256,7 @@ public final class MainActivity extends Activity {
                 }
                 runOnUiThread(()->{
                     if(!isDestroyed())dlg.dismiss();
-                    if(isFinishing()||isDestroyed()||cancel){clean(dir);return;}
+                    if(isFinishing()||isDestroyed()||cancel.get()){clean(dir);return;}
                     try{
                         if(print){
                             PrintManager manager=(PrintManager)getSystemService(PRINT_SERVICE);
@@ -276,7 +271,7 @@ public final class MainActivity extends Activity {
                 });
             }catch(Exception ex){
                 clean(dir);
-                runOnUiThread(()->{if(!isDestroyed()){dlg.dismiss();if(!cancel)message("تعذّر تجهيز الملف. لم تتغيّر الدروس أو المواعيد.");}});
+                runOnUiThread(()->{if(!isDestroyed()){dlg.dismiss();if(!cancel.get())message("تعذّر تجهيز الملف. لم تتغيّر الدروس أو المواعيد.");}});
             }finally{if(b!=null)b.recycle();}
         });
     }

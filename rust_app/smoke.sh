@@ -56,7 +56,32 @@ restart(){
  adb shell am start -W -n "$app/iq.school.khattati.plan.MainActivity"
  sleep 3
 }
+check_zoom(){
+  tap 'تكبير'
+  snap "$1-fit"
+  tap 'تكبير الورقة'
+  snap "$1-plus"
+  adb shell input swipe 400 900 750 1300 400
+  snap "$1-pan"
+  tap 'ملاءمة الورقة'
+  tap 'تمّ'
+}
 snap daily
+tap 'بداية الدوام'
+snap settings
+tap 'المحافظة'
+snap provinces
+tap 'البصرة'
+tap 'بداية الدوام'
+snap datepicker
+tap 'الشهر التالي'
+tap 'إغلاق'
+tap 'إغلاق'
+tap 'بيانات المعلّم'
+snap profile
+tap 'اسم المعلّم'
+snap input
+restart
 tap 'اختر الصف الدراسي'
 snap grades
 adb shell input keyevent 4
@@ -73,13 +98,30 @@ sleep 1
 adb shell input swipe 580 2000 580 300 950
 sleep 2
 snap paper
-tap 'تكبير' && snap integers
+tap 'تكبير'
+snap integers
+check_zoom daily
+tap 'إغلاق'
+restart
+tap 'تعديل الخطة'
+adb shell input swipe 580 2000 580 300 950
+sleep 1
+snap editor
+tap 'التهيئة'
+tap 'تعديل النص'
+snap paragraph
 restart
 tap 'الخطة السنوية'
 adb shell input swipe 580 2000 580 400 950
 sleep 2
 snap annualpaper
-tap 'تكبير' && snap schedule
+tap 'تكبير'
+snap schedule
+check_zoom annual
+tap 'التالي'
+snap schedule2
+tap 'تكبير'
+snap secondPage
 restart
 tap 'اختر الصف الدراسي'
 snap grades
@@ -115,6 +157,16 @@ pixels=subprocess.check_output(["convert",image,"-crop","900x520+135+1440","+rep
 count=sum(p<178 for p in pixels)
 print("Non-white A4 pixels:",count)
 assert count>4000
+def paper(file):
+ return subprocess.check_output(["convert","evidence/"+file+".png","-crop","960x1220+105+620","+repage","-colorspace","Gray","-depth","8","gray:-"])
+for name in ["daily","annual"]:
+ fit,plus,pan=[paper(name+"-"+suffix) for suffix in ("fit","plus","pan")]
+ for shot in (fit,plus,pan):
+  assert sum(value<178 for value in shot)>5000, "blank zoom: "+name
+ assert sum(abs(v-w)>30 for v,w in zip(fit,plus))>7500
+ assert sum(abs(v-w)>30 for v,w in zip(plus,pan))>7500
+ assert sum(abs(v-w)>30 for v,w in zip(fit,paper("secondPage")))>7500
+ print("Verified "+name+" page content, scale and pan")
 PY
 # The course dialog always exposes the active design, independent of scroll velocity.
 tap 'تصميم الورقة · هندسة ورسوم'
@@ -122,6 +174,7 @@ snap designs
 adb shell input keyevent 4
 sleep 1
 tap 'حفظ PDF'
+adb exec-out screencap -p > evidence/progress.png
 for i in {1..90}; do
     if adb shell dumpsys window | grep 'mCurrentFocus' | grep -iq documentsui;then break;fi
     sleep 2
@@ -131,3 +184,12 @@ adb shell dumpsys window | grep 'mCurrentFocus' | grep -i documentsui
 adb shell input keyevent 4
 sleep 1
 adb shell pidof "$app"
+
+adb shell input keyevent HOME
+sleep 2
+adb shell input swipe 550 2230 550 300 420
+sleep 2
+adb exec-out screencap -p > evidence/launcher.png
+adb shell input swipe 550 2080 550 440 450
+sleep 2
+adb exec-out screencap -p > evidence/launcher2.png
