@@ -479,9 +479,9 @@ impl App {
                 c.ops
                     .push(json!(["coursePreview", 14, 370, 362, 277, pages]));
                 c.bx(14, 650, 362, 1, 0, c.line, "");
-                c.btn(14, 663, 165, 45, "download", "حفظ PDF", 0, "output:course");
+                c.btn(211, 663, 165, 45, "download", "حفظ PDF", 0, "output:course");
                 c.btn(
-                    187,
+                    14,
                     663,
                     189,
                     45,

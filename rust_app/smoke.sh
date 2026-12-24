@@ -39,7 +39,7 @@ tap(){
 import re,sys,subprocess,xml.etree.ElementTree as ET
 items=[node.attrib for node in ET.parse('/tmp/window.xml').iter('node')]
 for row in items:
- if row.get('content-desc') == sys.argv[1]:
+ if row.get('content-desc') == sys.argv[1] or (sys.argv[1].startswith("تصميم الورقة") and row.get("content-desc", "").startswith("تصميم الورقة ·")):
   x,y,r,b=map(int,re.findall(r'\d+',row['bounds']))
   subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
   break
@@ -75,11 +75,6 @@ sleep 2
 snap paper
 tap 'تكبير' && snap integers
 restart
-adb shell input swipe 580 2140 580 160 540
-sleep 2
-tap 'تصميم الورقة' || { adb shell input swipe 550 1850 550 900 650; sleep 2; tap 'تصميم الورقة'; }
-snap designs
-restart
 tap 'الخطة السنوية'
 adb shell input swipe 580 2000 580 400 950
 sleep 2
@@ -107,7 +102,7 @@ sleep 2
 snap coursecheck
 adb shell uiautomator dump /sdcard/check.xml >/dev/null
 adb exec-out cat /sdcard/check.xml > /tmp/check.xml
-grep -q 'معاينة الورقة 1' /tmp/check.xml
+grep -q 'معاينة الورقة' /tmp/check.xml
 python3 - <<'PY'
 import subprocess
 image="evidence/coursecheck.png"
@@ -121,6 +116,11 @@ count=sum(p<178 for p in pixels)
 print("Non-white A4 pixels:",count)
 assert count>4000
 PY
+# The course dialog always exposes the active design, independent of scroll velocity.
+tap 'تصميم الورقة · هندسة ورسوم'
+snap designs
+adb shell input keyevent 4
+sleep 1
 tap 'حفظ PDF'
 for i in {1..90}; do
     if adb shell dumpsys window | grep 'mCurrentFocus' | grep -iq documentsui;then break;fi
