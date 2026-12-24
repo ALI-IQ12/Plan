@@ -28,7 +28,7 @@ adb install --no-incremental -r "$1" | grep Success
 adb shell am start -W -n "$app/iq.school.khattati.plan.MainActivity"
 sleep 4
 snap(){
-  sleep 1
+  sleep 0.6
   adb shell pidof "$app"
   adb exec-out screencap -p > "evidence/$1.png"
 }
@@ -49,7 +49,7 @@ else:
  raise SystemExit('Control not found: '+sys.argv[1])
 PY
  local result=$?
- sleep 1
+ sleep 0.7
  return "$result"
 }
 restart(){
@@ -103,6 +103,7 @@ tap 'تكبير'
 snap integers
 check_zoom daily
 tap 'إغلاق'
+snap restored
 restart
 tap 'تعديل الخطة'
 adb shell input swipe 580 2000 580 300 950
@@ -158,6 +159,14 @@ pixels=subprocess.check_output(["convert",image,"-crop","900x520+135+1440","+rep
 count=sum(p<178 for p in pixels)
 print("Non-white A4 pixels:",count)
 assert count>4000
+# Check the dimmed background and the restored scroll position after a modal closes.
+def screenshot(file, region):
+ return subprocess.check_output(["convert","evidence/"+file+".png","-crop",region,"+repage","-colorspace","Gray","-depth","8","gray:-"])
+assert len(set(screenshot("grades","980x610+95+200")))>40, "lost underlying screen"
+region="960x1520+105+380"
+before,after=[screenshot(file,region) for file in ("paper","restored")]
+assert sum(abs(v-w)>30 for v,w in zip(before,after))<len(before)*.05, "lost scroll position"
+print("Verified dimmed content and restored scroll position")
 def paper(file):
  return subprocess.check_output(["convert","evidence/"+file+".png","-crop","960x1220+105+620","+repage","-colorspace","Gray","-depth","8","gray:-"])
 for name in ["daily","annual"]:

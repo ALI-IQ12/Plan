@@ -109,7 +109,9 @@ public final class MainActivity extends Activity {
         Surface(JSONObject scene,boolean interactive){
             super(MainActivity.this);density=scale;commands=scene.optJSONArray("ops");
             setWillNotDraw(false);setBackgroundColor(draw.color(scene.optString("bg")));setClickable(true);
-            // Keep the background visible without exposing duplicate tap targets to accessibility.
+            // ScrollView measures its child with an unspecified height. Keep the full
+            // canvas height even when the sheet hides all underlying tap targets.
+            setMinimumHeight(px(scene.optInt("h")));
             if(!interactive)return;
             for(int j=0;j<commands.length();j++){
                 JSONArray op=commands.optJSONArray(j);
