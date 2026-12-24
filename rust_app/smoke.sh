@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+mkdir -p evidence
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+image='system-images;android-35;google_apis;x86_64'
+sdkmanager "platform-tools" emulator "$image"
+echo no | avdmanager create avd -f -n khattati -k "$image" -d pixel_6
+sed -i -E 's/^hw.lcd.width.*/hw.lcd.width=780/;s/^hw.lcd.height.*/hw.lcd.height=1688/;s/^hw.lcd.density.*/hw.lcd.density=320/' "$ANDROID_AVD_HOME/khattati.avd/config.ini"
+if [[ -c /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+"$ANDROID_HOME/emulator/emulator" -avd khattati -no-window -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -no-snapshot >"$RUNNER_TEMP/avd.log" 2>&1 &
+emu=$!
+trap 'adb logcat -b crash -d | tail -100; tail -12 "$RUNNER_TEMP/avd.log"; timeout 5 adb emu kill || kill "$emu" || true' EXIT
+for attempt in {1..100}; do
+    kill -0 "$emu"
+    if [[ "$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then break; fi
+    sleep 3
+done
+adb shell wm dismiss-keyguard
+adb shell svc wifi disable
+adb shell svc data disable
+adb shell settings put global animator_duration_scale 0
+adb shell settings put system font_scale 1.0
+app=iq.school.khattati.plan.art251
+if [[ -f previous.apk ]]; then adb install --no-incremental previous.apk | grep Success; fi
+adb install --no-incremental -r "$1" | grep Success
+adb shell am start -W -n "$app/iq.school.khattati.plan.MainActivity"
+sleep 4
+snap(){
+  sleep 1
+  adb shell pidof "$app"
+  adb exec-out screencap -p > "evidence/$1.png"
+}
+tap(){
+ adb shell uiautomator dump /sdcard/window.xml >/dev/null
+ adb exec-out cat /sdcard/window.xml > /tmp/window.xml
+ python3 - "$1" <<'PY'
+import re,sys,subprocess,xml.etree.ElementTree as ET
+items=[node.attrib for node in ET.parse('/tmp/window.xml').iter('node')]
+for row in items:
+ if row.get('content-desc') == sys.argv[1]:
+  x,y,r,b=map(int,re.findall(r'\d+',row['bounds']))
+  subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
+  break
+else:
+ print([row.get('content-desc') for row in items][:22])
+ raise SystemExit('Control not found: '+sys.argv[1])
+PY
+ sleep 1
+}
+snap daily
+tap 'اختر الصف الدراسي'
+snap grades
+tap 'الصف الرابع الابتدائي'
+snap fourth
+tap 'تغيير الدرس'
+snap topics
+adb shell input keyevent 4
+sleep 1
+tap 'الخطة السنوية'
+snap annual
+tap 'التقويم العراقي'
+snap calendar
+tap 'الخطة اليومية'
+tap 'حفظ الخطة'
+snap save
+tap 'الصف كاملًا بدون يوم وتاريخ'
+snap course
+tap 'حفظ PDF'
+for i in {1..90}; do
+    if adb shell dumpsys window | grep 'mCurrentFocus' | grep -iq documentsui;then break;fi
+    sleep 2
+done
+snap prepared
+adb shell dumpsys window | grep 'mCurrentFocus' | grep -i documentsui
+adb shell input keyevent 4
+sleep 1
+adb shell pidof "$app"

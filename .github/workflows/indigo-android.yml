@@ -1,0 +1,104 @@
+name: Khattati Rust Android
+on:
+  workflow_dispatch:
+    inputs:
+      sign_release:
+        description: Sign with the permanent Khattati certificate and verify the Android update
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build Rust views and test every lesson
+        working-directory: rust_app
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          rustup override set 1.90.0
+          cargo test --locked
+      - name: Package three Android architectures
+        working-directory: rust_app
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724" "platforms;android-35" "build-tools;35.0.1"
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/27.3.13750724"
+          bash native.sh
+          bash package.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: indigo-for-signing
+          path: rust_app/out/Khattati-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+  sign:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.sign_release &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: e1b8862f50bcb51657fd7a0ff00073975d1c9868
+          sparse-checkout: |
+            flutter_app/pubspec.yaml
+            flutter_app/tool/sign_release.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: indigo-for-signing
+          path: unsigned
+      - name: Prepare pinned signer and expected Android version
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1"
+          sed -i 's/^version:.*/version: 3.1.0+18/' flutter_app/pubspec.yaml
+      - name: Verify identity and sign
+        env:
+          KHATTATI_KEYSTORE_BASE64: ${{ secrets.KHATTATI_KEYSTORE_BASE64 }}
+          KHATTATI_KEYSTORE_PASSWORD: ${{ secrets.KHATTATI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$(mktemp -d)
+          trap 'rm -f "$private/release.p12" "$private/store.pass"; rmdir "$private"' EXIT
+          printf %s "$KHATTATI_KEYSTORE_BASE64" | base64 -d > "$private/release.p12"
+          printf '%s\n' "$KHATTATI_KEYSTORE_PASSWORD" > "$private/store.pass"
+          unset KHATTATI_KEYSTORE_BASE64 KHATTATI_KEYSTORE_PASSWORD
+          mkdir signed
+          bash flutter_app/tool/sign_release.sh unsigned/Khattati-unsigned.apk \
+            "$private/release.p12" "$private/store.pass" signed/Khattati-Rust-3.1.0.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: indigo-signed
+          path: signed/*
+          if-no-files-found: error
+  android:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: indigo-signed
+      - name: Check in-place installation, screens and offline PDF output
+        run: |
+          sha256sum --check Khattati-Rust-3.1.0.apk.sha256
+          curl --fail --location --retry 3 -o previous.apk https://github.com/ALI-IQ12/Plan/releases/download/v3.0.0/Khattati-Flutter-3.0.0.apk
+          echo '59e94f230e3906017b429dcff20a042e0db17007d2e7499895c941fa95b726c7  previous.apk' | sha256sum --check
+          bash rust_app/smoke.sh Khattati-Rust-3.1.0.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: indigo-android-screens
+          path: evidence/*.png
