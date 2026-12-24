@@ -14,7 +14,7 @@ final class Draw {
         @Override protected int sizeOf(String k,Bitmap b){return b.getAllocationByteCount();}
     };
     private final LruCache<String,Bitmap> sheets=new LruCache<>(3);
-    private Bitmap preview(JSONArray commands){
+    Bitmap preview(JSONArray commands){
         String key=commands.toString();
         Bitmap page=sheets.get(key);
         if(page==null){
@@ -52,7 +52,7 @@ final class Draw {
             JSONArray a=commands.optJSONArray(j);
             String k=a.optString(0);
             int x=a.optInt(1),y=a.optInt(2),w=a.optInt(3),h=a.optInt(4);
-            if(w<1)continue;
+            if(w<1||k.equals("coursePreview"))continue;
             if(k.equals("p")){
                 Bitmap page=preview(a.optJSONArray(4));
                 p.setColorFilter(null);p.setColor(Color.WHITE);

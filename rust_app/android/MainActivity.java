@@ -111,6 +111,31 @@ public final class MainActivity extends Activity {
         Surface(JSONObject scene){
             super(MainActivity.this);density=scale;commands=scene.optJSONArray("ops");
             setWillNotDraw(false);setBackgroundColor(draw.color(scene.optString("bg")));setClickable(true);
+            for(int j=0;j<commands.length();j++){
+                JSONArray op=commands.optJSONArray(j);
+                if(!op.optString(0).equals("coursePreview"))continue;
+                ScrollView window=scroll();
+                LinearLayout column=new LinearLayout(MainActivity.this);
+                column.setOrientation(LinearLayout.VERTICAL);
+                window.addView(column);
+                window.setOnTouchListener((v,event)->{
+                    if(event.getActionMasked()==MotionEvent.ACTION_DOWN)v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return false;
+                });
+                JSONArray pages=op.optJSONArray(5);
+                int width=px(op.optInt(3));
+                for(int i=0;i<pages.length();i++){
+                    ImageView sheet=new ImageView(MainActivity.this);
+                    sheet.setImageBitmap(draw.preview(pages.optJSONArray(i)));
+                    sheet.setScaleType(ImageView.ScaleType.FIT_XY);
+                    sheet.setContentDescription("معاينة الورقة "+(i+1));
+                    sheet.setOnClickListener(v->act("zoom"));
+                    column.addView(sheet,new LinearLayout.LayoutParams(width,Math.round(width*842f/595f)));
+                }
+                LayoutParams lp=new LayoutParams(width,px(op.optInt(4)),Gravity.LEFT|Gravity.TOP);
+                lp.leftMargin=px(op.optInt(1));lp.topMargin=px(op.optInt(2));
+                addView(window,lp);
+            }
             JSONArray hits=scene.optJSONArray("hits");
             for(int i=0;i<hits.length();i++){
                 JSONArray h=hits.optJSONArray(i);String a=h.optString(4);View button=new View(MainActivity.this);
@@ -131,7 +156,7 @@ public final class MainActivity extends Activity {
             GradientDrawable mask=new GradientDrawable();mask.setColor(draw.color(scene.optString("bg")));mask.setCornerRadius(px(22));v.setBackground(mask);v.setClipToOutline(true);
         }else v.setBackgroundColor(draw.color(scene.optString("bg")));
         v.addView(new Surface(scene),new FrameLayout.LayoutParams(px(390),h));
-        v.post(()->{v.scrollTo(0,position);v.getChildAt(0).invalidate();});
+        v.post(()->{v.scrollTo(0,position);if(v.getChildCount()>0)v.getChildAt(0).invalidate();});
     }
     void display(JSONObject out,boolean fresh){
         if(out==null||isDestroyed()||scale<=0)return;
@@ -140,7 +165,12 @@ public final class MainActivity extends Activity {
         boolean modal=!key.isEmpty();
         body.setImportantForAccessibility(modal?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         shade.setVisibility(modal?View.VISIBLE:View.GONE);
-        if(modal)place(panel,out.optJSONObject("sheet"),!open.equals(key));
+        if(modal){
+            if(!open.equals(key)){
+                shade.removeView(panel);panel=scroll();shade.addView(panel);
+            }
+            place(panel,out.optJSONObject("sheet"),!open.equals(key));
+        }
         open=key;
     }
     void effect(JSONArray e){
@@ -149,7 +179,7 @@ public final class MainActivity extends Activity {
         if(a.equals("pdf")){export(e);return;}
         if(a.equals("zoom")){
             JSONArray ops=last.optJSONObject("sheet").optJSONArray("ops");
-            for(int j=0;j<ops.length();j++){JSONArray op=ops.optJSONArray(j);if(op.optString(0).equals("p")){zoom(op.optJSONArray(4));break;}}
+            for(int j=0;j<ops.length();j++){JSONArray op=ops.optJSONArray(j);if(op.optString(0).equals("coursePreview")){zoom(op.optJSONArray(5).optJSONArray(0));break;}if(op.optString(0).equals("p")){zoom(op.optJSONArray(4));break;}}
             return;
         }
         if(a.equals("date")){

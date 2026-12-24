@@ -395,32 +395,119 @@ impl App {
                 }
             }
             "course" => {
-                label!(grade(self.g()));
-                check!("manual", "إظهار خانتَي اليوم والتاريخ فارغتين للكتابة باليد");
-                help!("تُطبع الحصص بدون يوم وتاريخ. تبقى مواعيدك محفوظة.");
-                c.btn(14, *y, 165, 44, "download", "حفظ PDF", 0, "output:course");
+                c.bx(14, 74, 362, 70, 14, c.soft, "");
+                c.bx(330, 87, 38, 39, 12, c.card, "");
+                c.icon(349, 106, 22, "cap", c.accent);
+                c.rt(24, 96, 293, grade(self.g()), 15, true, c.ink);
+                c.rt(
+                    24,
+                    121,
+                    293,
+                    ar(format!(
+                        "{} موضوعًا · {} حصة بالترتيب",
+                        self.list.len(),
+                        self.table.rows.len()
+                    )),
+                    13,
+                    false,
+                    c.accent,
+                );
+                c.bx(355, 162, 17, 17, 4, c.card, c.muted);
+                if p["manual"] == true {
+                    c.icon(364, 170, 16, "tick", c.accent)
+                }
+                c.rt(
+                    16,
+                    171,
+                    327,
+                    "إظهار خانتَي اليوم والتاريخ فارغتين للكتابة باليد",
+                    13,
+                    false,
+                    c.ink,
+                );
+                c.hit(
+                    14,
+                    150,
+                    362,
+                    40,
+                    "flag:manual",
+                    "إظهار خانتَي اليوم والتاريخ",
+                );
+                c.rt(
+                    14,
+                    205,
+                    362,
+                    if p["manual"] == true {
+                        "لن تُطبع مواعيد الحصص. تبقى مواعيدك محفوظة."
+                    } else {
+                        "تُطبع الحصص بدون يوم وتاريخ. تبقى مواعيدك محفوظة."
+                    },
+                    12,
+                    false,
+                    c.muted,
+                );
+                c.rt(14, 238, 362, "معاينة موضوع من الملف", 13, false, c.muted);
+                let j = n(&p["topic"]);
+                let l = self.list[j];
+                c.btn(
+                    14,
+                    258,
+                    362,
+                    45,
+                    "down",
+                    format!(
+                        "{} · {} — {}",
+                        ar(j + 1),
+                        s(&l["title"]),
+                        s(&l["chapterName"])
+                    ),
+                    0,
+                    "samples",
+                );
+                c.btn(
+                    147,
+                    316,
+                    229,
+                    44,
+                    "year",
+                    format!("تصميم الورقة · {}", s(&papers()[self.design()]["name"])),
+                    0,
+                    "gallery",
+                );
+                c.btn(14, 316, 112, 44, "search", "تكبير", 2, "zoom");
+                let pages = self.sheet(self.design(), j, if p["manual"] == true { 2 } else { 1 });
+                c.ops
+                    .push(json!(["coursePreview", 14, 370, 362, 277, pages]));
+                c.bx(14, 650, 362, 1, 0, c.line, "");
+                c.btn(14, 663, 165, 45, "download", "حفظ PDF", 0, "output:course");
                 c.btn(
                     187,
-                    *y,
+                    663,
                     189,
-                    44,
+                    45,
                     "print",
                     "طباعة الصف كاملًا",
                     1,
                     "output:coursePrint",
                 );
-                *y += 59;
-                let j = n(&p["topic"]);
-                let a = self.sheet(self.design(), j, if p["manual"] == true { 2 } else { 1 });
-                c.ib(353, *y + 17, "right", c.accent, "sample-", "السابق");
-                c.mid(54, *y + 17, 280, s(&self.list[j]["title"]), 13, true, c.ink);
-                c.ib(35, *y + 17, "left", c.accent, "sample+", "التالي");
-                *y += 44;
-                for sheet in a {
-                    c.ops.push(json!(["p", 14, *y, 362, sheet]));
-                    *y += 522
+                *y = 710;
+                "الخطة اليومية للصف كاملًا".into()
+            }
+            "samples" => {
+                for (j, l) in self.list.iter().enumerate() {
+                    line!(
+                        "book",
+                        format!(
+                            "{} · {} — {}",
+                            ar(j + 1),
+                            s(&l["title"]),
+                            s(&l["chapterName"])
+                        ),
+                        if j == n(&p["topic"]) { 2 } else { 0 },
+                        format!("sample:{j}")
+                    )
                 }
-                "معاينة خطة الصف".into()
+                "معاينة موضوع من الملف".into()
             }
             "gallery" => {
                 for group in [0..3, 3..7] {
@@ -506,7 +593,11 @@ impl App {
                     c.btn(186, *y, 190, 44, "tick", "اعتماد التصميم", 1, "accept");
                     *y += 53
                 }
-                let pages = self.sheet(i, self.at, 0);
+                let pages = if p["fromCourse"] == true {
+                    self.sheet(i, n(&p["topic"]), if p["manual"] == true { 2 } else { 1 })
+                } else {
+                    self.sheet(i, self.at, 0)
+                };
                 let j = self.leaf.min(pages.len() - 1);
                 c.ops.push(json!(["p", 6, *y, 378, pages[j]]));
                 c.hit(6, *y, 378, 535, "zoom", "تكبير");

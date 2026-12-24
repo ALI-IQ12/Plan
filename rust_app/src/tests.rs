@@ -170,3 +170,27 @@ fn page_search_and_scope() {
     a.act("propose", "");
     assert_eq!(a.dialog, "settings");
 }
+
+#[test]
+fn full_grade_has_a_live_sample() {
+    let mut app = app();
+    for cmd in [
+        "grade:4",
+        "save",
+        "course",
+        "samples",
+        "sample:4",
+        "flag:manual",
+    ] {
+        app.act(cmd, "");
+    }
+    assert_eq!(app.dialog, "course");
+    let frame = app.frame();
+    let op = arr(&frame["sheet"]["ops"])
+        .iter()
+        .find(|o| o[0] == "coursePreview")
+        .unwrap();
+    assert!(arr(&op[5][0]).len() > 30);
+    check_assets(&op[5][0]);
+    assert!(arr(&op[5][0]).iter().any(|o| o[4] == "التاريخ"));
+}

@@ -47,7 +47,9 @@ else:
  print([row.get('content-desc') for row in items][:22])
  raise SystemExit('Control not found: '+sys.argv[1])
 PY
+ local result=$?
  sleep 1
+ return "$result"
 }
 restart(){
  adb shell am force-stop "$app"
@@ -73,9 +75,9 @@ sleep 2
 snap paper
 tap 'تكبير' && snap integers
 restart
-adb shell input swipe 580 2000 580 290 830
+adb shell input swipe 580 2140 580 160 540
 sleep 2
-tap 'تصميم الورقة' || { adb shell input swipe 550 1550 550 850 500; sleep 2; tap 'تصميم الورقة'; }
+tap 'تصميم الورقة' || { adb shell input swipe 550 1850 550 900 650; sleep 2; tap 'تصميم الورقة'; }
 snap designs
 restart
 tap 'الخطة السنوية'
@@ -103,6 +105,22 @@ tap 'الصف كاملًا بدون يوم وتاريخ'
 snap course
 sleep 2
 snap coursecheck
+adb shell uiautomator dump /sdcard/check.xml >/dev/null
+adb exec-out cat /sdcard/check.xml > /tmp/check.xml
+grep -q 'معاينة الورقة 1' /tmp/check.xml
+python3 - <<'PY'
+import subprocess
+image="evidence/coursecheck.png"
+# The sheet contains dark text, colored grid and decorative artwork.
+import shutil
+if not shutil.which("convert"):
+ subprocess.run(["sudo","apt-get","update","-qq"],check=True)
+ subprocess.run(["sudo","apt-get","install","-y","imagemagick"],check=True)
+pixels=subprocess.check_output(["convert",image,"-crop","900x520+135+1440","+repage","-colorspace","Gray","-depth","8","gray:-"])
+count=sum(p<178 for p in pixels)
+print("Non-white A4 pixels:",count)
+assert count>4000
+PY
 tap 'حفظ PDF'
 for i in {1..90}; do
     if adb shell dumpsys window | grep 'mCurrentFocus' | grep -iq documentsui;then break;fi

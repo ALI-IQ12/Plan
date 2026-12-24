@@ -152,6 +152,12 @@ impl App {
             "back" | "close" => match d.as_str() {
                 "topicGrade" | "chapters" => self.show("pick"),
                 "trial" => self.show("gallery"),
+                "gallery" if self.params["fromCourse"] == true => self.show("course"),
+                "samples" => self.show("course"),
+                "course" => {
+                    self.params = V::Null;
+                    self.close()
+                }
                 "" => {
                     if self.edit {
                         self.edit = false
@@ -386,7 +392,11 @@ impl App {
                 r.truncate(12);
                 self.leaf = 0;
                 self.dirty = true;
-                self.close();
+                if self.params["fromCourse"] == true {
+                    self.show("course")
+                } else {
+                    self.close()
+                }
                 self.notice = "تم اعتماد التصميم".into()
             }
             "zoom" => self.effect = json!(["zoom"]),
@@ -413,8 +423,13 @@ impl App {
                 self.show(a)
             }
             "course" => {
-                self.params = json!({"manual":false,"topic":0});
+                self.params = json!({"manual":false,"topic":0,"fromCourse":true});
                 self.show(a)
+            }
+            "samples" => self.show("samples"),
+            "sample" => {
+                self.params["topic"] = json!(i);
+                self.show("course")
             }
             "sample-" | "sample+" => {
                 let t = n(&self.params["topic"]);
@@ -456,6 +471,7 @@ impl App {
                         }
                     )
                 ]);
+                self.params = V::Null;
                 self.close()
             }
             "week-" | "week+" => self.week = shift(&self.week, if a == "week+" { 7 } else { -7 }),
