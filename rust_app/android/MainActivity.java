@@ -106,9 +106,11 @@ public final class MainActivity extends Activity {
     final class Surface extends FrameLayout{
         final JSONArray commands;
         final float density;
-        Surface(JSONObject scene){
+        Surface(JSONObject scene,boolean interactive){
             super(MainActivity.this);density=scale;commands=scene.optJSONArray("ops");
             setWillNotDraw(false);setBackgroundColor(draw.color(scene.optString("bg")));setClickable(true);
+            // Keep the background visible without exposing duplicate tap targets to accessibility.
+            if(!interactive)return;
             for(int j=0;j<commands.length();j++){
                 JSONArray op=commands.optJSONArray(j);
                 if(!op.optString(0).equals("coursePreview"))continue;
@@ -168,7 +170,7 @@ public final class MainActivity extends Activity {
         if(modal){
             GradientDrawable mask=new GradientDrawable();mask.setColor(draw.color(scene.optString("bg")));mask.setCornerRadius(px(22));v.setBackground(mask);v.setClipToOutline(true);
         }else v.setBackgroundColor(draw.color(scene.optString("bg")));
-        v.addView(new Surface(scene),new FrameLayout.LayoutParams(px(390),h));
+        v.addView(new Surface(scene,modal||last.optString("key").isEmpty()),new FrameLayout.LayoutParams(px(390),h));
         v.post(()->{v.scrollTo(0,position);if(v.getChildCount()>0)v.getChildAt(0).invalidate();});
     }
     void display(JSONObject out,boolean fresh){
@@ -192,7 +194,7 @@ public final class MainActivity extends Activity {
         open=key;
     }
     void effect(JSONArray e){
-        String a=e.optString(0),key=e.optString(1),value=e.optString(2);
+        String a=e.optString(0);
         if(a.equals("exit")){finish();return;}
         if(a.equals("pdf")){export(e);return;}
         if(a.equals("text"))dialogs(false).edit(e);

@@ -666,10 +666,21 @@ impl App {
                 let pages = self.preview_pages(i);
                 let j = self.leaf.min(pages.len() - 1);
                 c.ops.push(json!(["p", 6, *y, 378, pages[j]]));
-                c.hit(6, *y, 378, 535, "zoom", "تكبير");
+                c.hit(
+                    6,
+                    *y,
+                    378,
+                    535,
+                    "zoom",
+                    &format!("تكبير الصفحة {}", ar(j + 1)),
+                );
                 *y += 545;
-                c.ib(350, *y + 18, "right", c.accent, "leaf-", "السابق");
-                c.ib(40, *y + 18, "left", c.accent, "leaf+", "التالي");
+                c.bx(326, *y - 2, 46, 42, 14, c.soft, "");
+                c.bx(18, *y - 2, 46, 42, 14, c.soft, "");
+                c.icon(349, *y + 19, 20, "right", c.accent);
+                c.icon(41, *y + 19, 20, "left", c.accent);
+                c.hit(326, *y - 2, 46, 42, "leaf-", "الصفحة السابقة");
+                c.hit(18, *y - 2, 46, 42, "leaf+", "الصفحة التالية");
                 c.mid(
                     110,
                     *y + 18,

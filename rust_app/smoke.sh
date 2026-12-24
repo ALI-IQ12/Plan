@@ -41,6 +41,7 @@ items=[node.attrib for node in ET.parse('/tmp/window.xml').iter('node')]
 for row in items:
  if row.get('content-desc') == sys.argv[1] or (sys.argv[1].startswith("تصميم الورقة") and row.get("content-desc", "").startswith("تصميم الورقة ·")):
   x,y,r,b=map(int,re.findall(r'\d+',row['bounds']))
+  print("Tap",sys.argv[1],row["bounds"])
   subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
   break
 else:
@@ -118,9 +119,9 @@ snap annualpaper
 tap 'تكبير'
 snap schedule
 check_zoom annual
-tap 'التالي'
+tap 'الصفحة التالية'
 snap schedule2
-tap 'تكبير'
+tap 'تكبير الصفحة ٢'
 snap secondPage
 restart
 tap 'اختر الصف الدراسي'
@@ -165,7 +166,7 @@ for name in ["daily","annual"]:
   assert sum(value<178 for value in shot)>5000, "blank zoom: "+name
  assert sum(abs(v-w)>30 for v,w in zip(fit,plus))>7500
  assert sum(abs(v-w)>30 for v,w in zip(plus,pan))>7500
- assert sum(abs(v-w)>30 for v,w in zip(fit,paper("secondPage")))>7500
+ assert sum(abs(v-w)>30 for v,w in zip(fit,paper("secondPage")))>7500, "page 2 did not open"
  print("Verified "+name+" page content, scale and pan")
 PY
 # The course dialog always exposes the active design, independent of scroll velocity.
@@ -185,6 +186,9 @@ adb shell input keyevent 4
 sleep 1
 adb shell pidof "$app"
 
+adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d "package:$app"
+sleep 2
+adb exec-out screencap -p > evidence/installed.png
 adb shell input keyevent HOME
 sleep 2
 adb shell input swipe 550 2230 550 300 420

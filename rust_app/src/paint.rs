@@ -117,6 +117,11 @@ impl Canvas {
             .push(json!(["i", x, y, w, h, path.as_ref(), tint, r]))
     }
     pub fn icon(&mut self, x: i32, y: i32, sz: i32, k: &str, col: &str) {
+        if k == "ring" {
+            self.bx(x - 8, y - 8, 16, 16, 8, col, "");
+            self.bx(x - 6, y - 6, 12, 12, 6, self.card, "");
+            return;
+        }
         self.img(x - sz / 2, y - sz / 2, sz, sz, format!("i/{k}.png"), col, 0)
     }
     pub fn ib(&mut self, x: i32, y: i32, k: &str, col: &str, action: &str, label: &str) {
